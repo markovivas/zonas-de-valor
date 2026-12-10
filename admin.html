@@ -12,62 +12,199 @@
 
   <style>
     :root {
-      --bg: #f6f7f9;
+      --bg: #f2f5f9;
       --surface: #ffffff;
       --text: #1f2937;
       --muted: #6b7280;
-      --border: #d7dbe2;
+      --border: #dde3ea;
       --primary: #1f5f8b;
+      --primary-soft: #eef4fa;
       --danger: #b42318;
-      --radius: 8px;
-      --shadow: 0 1px 4px rgba(0,0,0,.12);
+      --verde: #16a34a;
+      --verde-escuro: #15803d;
+      --radius: 10px;
+      --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .1);
+      --shadow-lg: 0 12px 32px rgba(16, 24, 40, .18);
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
-    header { padding: 14px 18px 6px; }
-    header h1 { font-size: 20px; margin-bottom: 6px; }
-    header p { font-size: 13px; color: var(--muted); max-width: 1100px; }
-    .layout { display: flex; gap: 16px; padding: 12px 18px 18px; align-items: flex-start; }
-    #painel { width: 340px; flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
-    #painel button { padding: 7px 11px; margin: 3px 4px 3px 0; cursor: pointer; }
-    #painel button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn { padding: 7px 11px; margin: 3px 4px 3px 0; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: var(--radius); font-size: 13px; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ---------- cabeçalho ---------- */
+    .topo {
+      position: sticky; top: 0; z-index: 1200;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      flex-wrap: wrap; padding: 10px 18px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .topo-marca { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 9px; flex: none;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, #1f5f8b, #2e7d32);
+      color: #fff; font-weight: 800; font-size: 17px;
+    }
+    .topo h1 { font-size: 16px; line-height: 1.2; }
+    .topo .subtitulo { font-size: 12px; color: var(--muted); }
+    .topo-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-topo, .menu > summary {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px;
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      line-height: 1.2; text-decoration: none; cursor: pointer; list-style: none;
+      user-select: none; transition: background .15s, border-color .15s, color .15s;
+    }
+    .menu > summary::-webkit-details-marker { display: none; }
+    .btn-topo:hover, .menu > summary:hover { background: #f1f4f8; border-color: #c7cfda; }
+    .menu { position: relative; }
+    .menu[open] > summary { background: var(--primary-soft); border-color: #b9cfe4; color: var(--primary); }
+    .menu-corpo {
+      position: absolute; right: 0; top: calc(100% + 8px); z-index: 1300;
+      width: 264px; padding: 12px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow-lg); font-size: 13px;
+    }
+    .menu-ajuda .menu-corpo { width: min(360px, calc(100vw - 36px)); max-height: min(70vh, 520px); overflow: auto; }
+    .menu-corpo ul { padding-left: 18px; }
+    .menu-corpo li { margin-bottom: 6px; line-height: 1.45; }
+    .menu-corpo li:last-child { margin-bottom: 0; }
+    .linha-check { display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 500; color: var(--text); }
+    .linha-check input { accent-color: var(--primary); }
+    .linha-slider { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .linha-slider output { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
+    .linha-slider input { display: block; width: 100%; margin-top: 4px; accent-color: var(--primary); }
+
+    /* ---------- layout ---------- */
+    .layout { display: flex; gap: 16px; padding: 16px 18px 20px; align-items: flex-start; }
+    #painel {
+      width: 360px; flex: none; padding: 14px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      max-height: calc(100vh - 92px); overflow: auto;
+    }
+    #painel button:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* ---------- botões ---------- */
+    .btn {
+      padding: 7px 11px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      border-radius: var(--radius); font-size: 13px;
+      transition: background .15s, border-color .15s, opacity .15s;
+    }
+    .btn:hover:not(:disabled) { background: #f5f7fa; }
     .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #174a6d; border-color: #174a6d; }
     .btn-secondary { background: var(--surface); }
     .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-    .zona-item {
-      display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 6px;
-      padding: 8px 10px; margin-bottom: 8px; background: var(--surface);
+    .btn-danger:hover:not(:disabled) { background: #971d12; border-color: #971d12; }
+
+    .barra-ferramentas { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .btn-add {
+      width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 50%;
+      display: grid; place-items: center; cursor: pointer;
+      background: var(--verde); color: #fff; font-size: 26px; line-height: 1;
+      box-shadow: 0 2px 8px rgba(22, 163, 74, .35);
+      transition: background .15s, transform .12s;
     }
-    .zona-item.editando { border-color: var(--primary); background: #eef4fa; box-shadow: inset 0 0 0 1px var(--primary); }
-    .zona-item .swatch { width: 18px; height: 18px; flex: none; border: 1px solid #000; background: var(--swatch, #ccc); }
-    .zona-item .info { flex: 1; font-size: 13px; }
+    .btn-add:hover { background: var(--verde-escuro); transform: translateY(-1px); }
+    .btn-add:active { transform: translateY(0); }
+    .ferramentas-dir { margin-left: auto; display: flex; gap: 6px; }
+    .btn-icone {
+      width: 38px; height: 38px; padding: 0; display: grid; place-items: center;
+      border: 1px solid var(--border); border-radius: 9px;
+      background: var(--surface); color: var(--muted); cursor: pointer;
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    .btn-icone:hover { background: #f4f8fc; border-color: #b9cfe4; color: var(--primary); }
+    .btn-icone svg { width: 18px; height: 18px; }
+
+    /* ---------- lista de zonas ---------- */
+    .zonas-lista { margin-top: 2px; }
+    .zona-item {
+      display: flex; align-items: center; gap: 8px;
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 9px; margin-bottom: 8px; background: var(--surface);
+    }
+    .zona-item.editando { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary); }
+    .zona-item .swatch { width: 18px; height: 18px; flex: none; border: 1px solid rgba(0,0,0,.35); border-radius: 4px; background: var(--swatch, #ccc); }
+    .zona-item .info { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
     .zona-item .info b { display: block; }
-    #formZona { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 10px 0; background: var(--surface); }
-    #formZona h2 { font-size: 16px; margin-bottom: 8px; }
-    #formZona label { display: block; font-size: 13px; margin: 6px 0; }
-    #formZona label.chk { display: flex; align-items: center; gap: 6px; }
-    #formZona input[type="text"] { width: 100%; padding: 5px 6px; margin-top: 2px; }
-    #formZona textarea { width: 100%; padding: 5px 6px; margin-top: 2px; font-family: inherit; }
-    #formZona input[type="color"] { width: 56px; height: 28px; padding: 0; }
-    #desenhoHint, .desenho-hint { font-size: 12px; color: var(--muted); margin: 6px 0; min-height: 16px; }
-    #msg { font-size: 13px; margin-top: 8px; min-height: 18px; padding: 6px 10px; border-radius: var(--radius); border: 1px solid transparent; }
-    #msg.msg-ok { background: #e7f6ec; border-color: #16653455; color: #166534; }
-    #msg.msg-erro { background: #fdecea; border-color: #b4231855; color: #b42318; }
-    #map { flex: 1; height: 72vh; min-height: 420px; background: #f0f0f0; border: 1px solid #ccc; }
+    .zona-item .info span { color: var(--muted); display: block; white-space: normal; }
+    .zona-item .btn { padding: 5px 8px; font-size: 12px; }
+    .vazio { font-size: 13px; color: var(--muted); padding: 6px 2px; }
+
+    /* ---------- formulário ---------- */
+    #formZona { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin: 12px 0 0; background: var(--surface); box-shadow: var(--shadow); }
+    #formZona h2 { font-size: 15px; margin-bottom: 12px; }
+    #formZona label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .linha-campos { display: flex; gap: 10px; }
+    .linha-campos .campo { flex: 1; min-width: 0; }
+    .campo label { display: block; margin-bottom: 4px; }
+    .grupo-prefixo {
+      display: flex; align-items: center; overflow: hidden;
+      border: 1px solid var(--border); border-radius: 8px; background: #fff;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .grupo-prefixo:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(31, 95, 139, .12); }
+    .grupo-prefixo .prefixo {
+      padding: 8px 9px; flex: none; background: #f1f4f8; border-right: 1px solid var(--border);
+      color: var(--muted); font-size: 13px; font-weight: 600;
+    }
+    .grupo-prefixo input {
+      width: 100%; min-width: 0; padding: 8px 9px; border: 0; outline: 0;
+      background: transparent; color: var(--text); font-size: 14px;
+    }
+    #formZona > label { display: block; margin: 12px 0 4px; }
+    #formZona textarea {
+      width: 100%; padding: 8px 9px; font-family: inherit; font-size: 13px;
+      border: 1px solid var(--border); border-radius: 8px; resize: vertical;
+    }
+    #formZona textarea:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(31, 95, 139, .12); }
+    .linha-cor { margin-top: 12px; }
+    .rotulo-campo { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .paleta { display: flex; align-items: center; gap: 9px; }
+    .paleta .cor {
+      width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%;
+      background: var(--cor); box-shadow: 0 0 0 1px var(--border); cursor: pointer;
+      transition: transform .12s, box-shadow .12s;
+    }
+    .paleta .cor:hover { transform: scale(1.12); }
+    .paleta .cor.ativa { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cor); }
+    .cor-outra {
+      position: relative; width: 26px; height: 26px; flex: none;
+      border: 1px dashed #aeb8c5; border-radius: 50%; cursor: pointer;
+      background: conic-gradient(#f87171, #fbbf24, #4ade80, #38bdf8, #a78bfa, #f87171);
+      box-shadow: 0 0 0 2px #fff, 0 0 0 3px transparent;
+      transition: box-shadow .12s;
+    }
+    .cor-outra.ativa { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cor, #6b7280); }
+    .cor-outra input[type="color"] {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      padding: 0; border: 0; opacity: 0; cursor: pointer;
+    }
+    .checks { margin-top: 10px; }
+    .chk { display: flex; align-items: center; gap: 7px; margin: 6px 0; cursor: pointer; color: var(--text); font-weight: 400; font-size: 13px; }
+    .chk input { accent-color: var(--primary); }
+    #desenhoHint, .desenho-hint { font-size: 12px; color: var(--muted); margin: 10px 0 8px; min-height: 16px; line-height: 1.45; }
+    .acoes-desenho { display: flex; flex-wrap: wrap; gap: 6px; }
+    .acoes-desenho .btn { padding: 6px 9px; font-size: 12px; }
+    .acoes-form { display: flex; gap: 8px; margin-top: 12px; }
+    .acoes-form .btn { padding: 9px 12px; font-size: 13px; }
+    .acoes-form .btn-primary { flex: 1; }
+
+    #msg { font-size: 13px; margin-top: 10px; min-height: 0; padding: 0; border-radius: var(--radius); border: 1px solid transparent; }
+    #msg:empty { display: none; }
+    #msg.msg-ok { padding: 7px 10px; background: #e7f6ec; border-color: #16653455; color: #166534; }
+    #msg.msg-erro { padding: 7px 10px; background: #fdecea; border-color: #b4231855; color: #b42318; }
+
+    /* ---------- mapa e avisos ---------- */
+    #map { flex: 1; height: calc(100vh - 92px); min-height: 420px; background: #f0f0f0; border: 1px solid var(--border); border-radius: var(--radius); }
     #map.desenhando { cursor: crosshair; }
-    .aviso { background: #fff7e6; border: 1px solid #b45309; color: #92400e; border-radius: var(--radius); padding: 8px 10px; font-size: 13px; margin: 6px 0; }
+    .aviso { background: #fff7e6; border: 1px solid #b45309; color: #92400e; border-radius: var(--radius); padding: 8px 10px; font-size: 13px; margin: 8px 0; }
     .aviso.ativo { display: block; }
-    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid transparent; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; border: 1px solid transparent; white-space: nowrap; }
     .badge-conectado { background: #e7f6ec; color: #166534; border-color: #16653455; }
     .badge-local { background: #fdf3e3; color: #92400e; border-color: #92400e55; }
-    .controle { font-size: 13px; margin-bottom: 8px; }
-    .rotulo-controle { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-    .zonas-lista { margin-top: 10px; }
-    .vazio { font-size: 13px; color: var(--muted); }
-    .voltar { font-size: 13px; margin-top: 10px; }
-    .paletas { margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
+
     .legend {
       background: var(--surface); padding: 10px 12px; border: 1px solid #333; border-radius: 4px;
       box-shadow: 0 1px 5px rgba(0,0,0,0.3); line-height: 1.6; font-size: 13px; color: var(--text);
@@ -99,81 +236,129 @@
     button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
       outline: 2px solid var(--primary); outline-offset: 1px;
     }
-    @media (max-width: 800px) {
-      .layout { flex-direction: column; }
-      #painel { width: 100%; }
-      #map { width: 100%; }
+    @media (max-width: 900px) {
+      .topo { padding: 10px 14px; }
+      .layout { flex-direction: column; padding: 12px 14px 18px; }
+      #painel { width: 100%; max-height: none; }
+      #map { width: 100%; height: 68vh; }
+    }
+    @media (max-width: 520px) {
+      .topo-acoes { width: 100%; }
+      .menu-corpo { right: auto; left: 0; }
+      .linha-campos { flex-direction: column; }
     }
   </style>
 </head>
 <body>
 
-  <header>
-    <h1>Administrador — Zonas</h1>
-    <p>Adicione zonas desenhando uma ou mais áreas no mapa (com furos, se precisar), edite ou exclua quando quiser.
-       Com o servidor rodando (<code>node server.js</code>), tudo é salvo via API em <code>data/zonas.json</code>;
-       abrindo o arquivo direto, fica só neste navegador. A área é calculada em <strong>px²</strong>.</p>
+  <header class="topo">
+    <div class="topo-marca">
+      <span class="logo" aria-hidden="true">Z</span>
+      <div class="topo-titulo">
+        <h1>Administrador</h1>
+        <p class="subtitulo">Zonas de valor</p>
+      </div>
+    </div>
+    <div class="topo-acoes">
+      <span id="statusBackend" class="badge badge-local">Verificando servidor…</span>
+      <details id="ctrlCamada02" class="menu">
+        <summary>Camada</summary>
+        <div class="menu-corpo">
+          <label class="linha-check"><input type="checkbox" id="chkCamada02" checked> Exibir linhas e números</label>
+          <label class="linha-slider">Opacidade <output id="opCamada02Valor">75%</output>
+            <input type="range" id="opCamada02" min="0" max="1" step="0.05" value="0.75">
+          </label>
+        </div>
+      </details>
+      <details id="ajuda" class="menu menu-ajuda">
+        <summary>Ajuda</summary>
+        <div class="menu-corpo">
+          <ul>
+            <li><b>Desenhar:</b> clique no mapa para marcar vértices; <b>Enter</b> conclui a área, <b>Esc</b> cancela o anel atual, <b>Backspace</b> desfaz o último vértice.</li>
+            <li><b>Editar:</b> arraste vértices (brancos) ou o interior da área; clique no ponto médio de uma aresta para inserir vértice; <b>Alt+clique</b> (ou botão direito) apaga um vértice.</li>
+            <li><b>Desfazer/refazer edição:</b> Ctrl+Z / Ctrl+Y (ou os botões).</li>
+            <li><b>Furo:</b> conclua uma área e use “Adicionar furo à última área”.</li>
+            <li><b>Snap:</b> com a caixa marcada, vértices novos/arrastados grudam no vértice de outra zona a até 12 px de tela.</li>
+            <li><b>Backup:</b> o ícone de exportar baixa todas as zonas (exporte um backup antes de importar/substituir em lote); o de importar valida o arquivo e substitui as zonas atuais.</li>
+          </ul>
+        </div>
+      </details>
+      <a class="btn-topo" href="index.html">← Ver mapa</a>
+    </div>
   </header>
 
   <div class="layout">
     <section id="painel">
-      <span id="statusBackend" class="badge badge-local">Verificando servidor…</span>
-      <div id="ctrlCamada02" class="controle">
-        <label class="rotulo-controle"><input type="checkbox" id="chkCamada02" checked> Camada 02 (linhas/números do PDF)</label>
-        <label class="rotulo-controle">Opacidade <input type="range" id="opCamada02" min="0" max="1" step="0.05" value="0.75"></label>
+      <div class="barra-ferramentas">
+        <button id="btnAdicionar" type="button" class="btn-add" title="Adicionar zona" aria-label="Adicionar zona">+</button>
+        <div class="ferramentas-dir">
+          <button id="btnExportar" type="button" class="btn-icone" title="Exportar JSON" aria-label="Exportar JSON">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </button>
+          <button id="btnImportar" type="button" class="btn-icone" title="Importar JSON" aria-label="Importar JSON">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg>
+          </button>
+        </div>
+        <input type="file" id="fileImportar" accept="application/json,.json" hidden>
       </div>
-      <button id="btnAdicionar" type="button" class="btn">＋ Adicionar zona</button>
-      <button id="btnExportar" type="button" class="btn">Exportar JSON</button>
-      <button id="btnImportar" type="button" class="btn">Importar JSON</button>
-      <input type="file" id="fileImportar" accept="application/json,.json" hidden>
+
       <div id="zonasLista" class="zonas-lista"></div>
       <div id="avisoDesenho" class="aviso" hidden>Modo desenho ativo — clique no mapa</div>
 
       <form id="formZona" hidden>
         <h2 id="formTitulo">Nova zona</h2>
-        <label for="fRotulo">Rótulo</label>
-        <input type="text" id="fRotulo" placeholder="Ex.: Zona 20">
-        <label for="fValor">Valor</label>
-        <input type="text" id="fValor" placeholder="Ex.: R$ 2.500,00">
-        <label for="fRuas">Ruas da zona (uma por linha)</label>
-        <textarea id="fRuas" rows="4" placeholder="Ex.: Rua José Vinagre&#10;Avenida Rei Pelé"></textarea>
-        <label for="fCor">Cor</label>
-        <input type="color" id="fCor" value="#3388ff">
-        <label class="chk" for="fLegenda"><input type="checkbox" id="fLegenda" checked> Mostrar na legenda</label>
-        <label class="chk" for="fRotuloMapa"><input type="checkbox" id="fRotuloMapa" checked> Mostrar rótulo no mapa</label>
-        <label class="chk" for="fSnap"><input type="checkbox" id="fSnap" checked> Snap ao vértice de outra zona (12 px de tela)</label>
-        <div id="desenhoHint" class="desenho-hint">Desenhe uma ou mais áreas; cada área pode receber furos. Enter conclui, Esc cancela, Backspace desfaz o vértice.</div>
-        <div class="paletas">Paletas:
-          <button type="button" class="btn btn-secondary" data-cor="#1f5f8b">Azul</button>
-          <button type="button" class="btn btn-secondary" data-cor="#b42318">Vermelho</button>
-          <button type="button" class="btn btn-secondary" data-cor="#2e7d32">Verde</button>
-          <button type="button" class="btn btn-secondary" data-cor="#6b7280">Cinza</button>
+        <div class="linha-campos">
+          <div class="campo">
+            <label for="fRotulo">Rótulo</label>
+            <div class="grupo-prefixo">
+              <span class="prefixo">Zona</span>
+              <input type="text" id="fRotulo" inputmode="numeric" maxlength="3" placeholder="12" autocomplete="off" aria-label="Número da zona (até 3 dígitos)">
+            </div>
+          </div>
+          <div class="campo">
+            <label for="fValor">Valor</label>
+            <div class="grupo-prefixo">
+              <span class="prefixo">R$</span>
+              <input type="text" id="fValor" inputmode="numeric" placeholder="0,00" autocomplete="off" aria-label="Valor da zona em reais">
+            </div>
+          </div>
         </div>
-        <button id="btnDesenhar" type="button" class="btn btn-secondary">Desenhar polígono no mapa</button>
-        <button id="btnConcluirArea" type="button" disabled class="btn btn-secondary">Concluir área</button>
-        <button id="btnAddFuro" type="button" disabled class="btn btn-secondary">Adicionar furo à última área</button>
-        <button id="btnDesfazer" type="button" class="btn btn-secondary">Desfazer vértice/área</button>
-        <button id="btnDesfazerEdicao" type="button" disabled class="btn btn-secondary">Desfazer edição (Ctrl+Z)</button>
-        <button id="btnRefazerEdicao" type="button" disabled class="btn btn-secondary">Refazer (Ctrl+Y)</button>
-        <button id="btnLimparDesenho" type="button" class="btn btn-danger">Limpar vértices atuais</button>
-        <br>
-        <button id="btnSalvarZona" type="button" class="btn btn-primary">Salvar zona</button>
-        <button id="btnCancelar" type="button" class="btn btn-secondary">Cancelar</button>
+        <label for="fRuas">Ruas da zona (uma por linha)</label>
+        <textarea id="fRuas" rows="3" placeholder="Ex.: Rua José Vinagre&#10;Avenida Rei Pelé"></textarea>
+        <div class="linha-cor">
+          <span class="rotulo-campo">Cor</span>
+          <div class="paleta" role="group" aria-label="Cor da zona">
+            <button type="button" class="cor" data-cor="#1f5f8b" style="--cor:#1f5f8b" title="Azul" aria-label="Azul"></button>
+            <button type="button" class="cor" data-cor="#b42318" style="--cor:#b42318" title="Vermelho" aria-label="Vermelho"></button>
+            <button type="button" class="cor" data-cor="#2e7d32" style="--cor:#2e7d32" title="Verde" aria-label="Verde"></button>
+            <button type="button" class="cor" data-cor="#6b7280" style="--cor:#6b7280" title="Cinza" aria-label="Cinza"></button>
+            <label class="cor-outra" id="corOutra" title="Outra cor">
+              <input type="color" id="fCor" value="#1f5f8b" aria-label="Outra cor">
+            </label>
+          </div>
+        </div>
+        <div class="checks">
+          <label class="chk" for="fLegenda"><input type="checkbox" id="fLegenda" checked> Mostrar na legenda</label>
+          <label class="chk" for="fRotuloMapa"><input type="checkbox" id="fRotuloMapa" checked> Mostrar rótulo no mapa</label>
+          <label class="chk" for="fSnap"><input type="checkbox" id="fSnap" checked> Snap ao vértice de outra zona (12 px de tela)</label>
+        </div>
+        <div id="desenhoHint" class="desenho-hint">Desenhe uma ou mais áreas; cada área pode receber furos. Enter conclui, Esc cancela, Backspace desfaz o vértice.</div>
+        <div class="acoes-desenho">
+          <button id="btnDesenhar" type="button" class="btn btn-secondary">Desenhar polígono no mapa</button>
+          <button id="btnConcluirArea" type="button" disabled class="btn btn-secondary">Concluir área</button>
+          <button id="btnAddFuro" type="button" disabled class="btn btn-secondary">Adicionar furo à última área</button>
+          <button id="btnDesfazer" type="button" class="btn btn-secondary">Desfazer vértice/área</button>
+          <button id="btnDesfazerEdicao" type="button" disabled class="btn btn-secondary">Desfazer edição (Ctrl+Z)</button>
+          <button id="btnRefazerEdicao" type="button" disabled class="btn btn-secondary">Refazer (Ctrl+Y)</button>
+          <button id="btnLimparDesenho" type="button" class="btn btn-danger">Limpar vértices atuais</button>
+        </div>
+        <div class="acoes-form">
+          <button id="btnSalvarZona" type="button" class="btn btn-primary">Salvar zona</button>
+          <button id="btnCancelar" type="button" class="btn btn-secondary">Cancelar</button>
+        </div>
       </form>
 
       <div id="msg" class="msg"></div>
-      <p class="voltar"><a href="index.html">← Ver mapa (index.html)</a></p>
-      <details id="ajuda" class="ajuda">
-        <summary>Ajuda — atalhos e desenho</summary>
-        <ul>
-          <li><b>Desenhar:</b> clique no mapa para marcar vértices; <b>Enter</b> conclui a área, <b>Esc</b> cancela o anel atual, <b>Backspace</b> desfaz o último vértice.</li>
-          <li><b>Editar:</b> arraste vértices (brancos) ou o interior da área; clique no ponto médio de uma aresta para inserir vértice; <b>Alt+clique</b> (ou botão direito) apaga um vértice.</li>
-          <li><b>Desfazer/refazer edição:</b> Ctrl+Z / Ctrl+Y (ou os botões).</li>
-          <li><b>Furo:</b> conclua uma área e use “Adicionar furo à última área”.</li>
-          <li><b>Snap:</b> com a caixa marcada, vértices novos/arrastados grudam no vértice de outra zona a até 12 px de tela.</li>
-          <li><b>Backup:</b> “Exportar JSON” baixa todas as zonas (exporte um backup antes de importar/substituir em lote); “Importar JSON” valida o arquivo e substitui as zonas atuais.</li>
-        </ul>
-      </details>
     </section>
     <div id="map"></div>
   </div>
@@ -371,6 +556,8 @@
       });
       document.getElementById('opCamada02').addEventListener('input', function (e) {
         camada02Opacidade = parseFloat(e.target.value);
+        var out = document.getElementById('opCamada02Valor');
+        if (out) out.textContent = Math.round(camada02Opacidade * 100) + '%';
         if (camada02Layer) camada02Layer.setStyle(estiloCamada02);
       });
     } else {
@@ -715,9 +902,12 @@
       pontosDesenho = [];
       renderDesenhoTemp();
     });
-    document.getElementById('fCor').addEventListener('input', function () { renderDesenhoTemp(); });
-    // paletas de cores (6.4): definem o seletor de cor
-    var botoesPaletas = document.querySelectorAll('.paletas button[data-cor]');
+    document.getElementById('fCor').addEventListener('input', function () {
+      marcarCorAtiva();
+      renderDesenhoTemp();
+    });
+    // paleta: bolinhas de cor solidas (definem o seletor de cor)
+    var botoesPaletas = document.querySelectorAll('.paleta button[data-cor]');
     for (var i = 0; i < botoesPaletas.length; i++) {
       botoesPaletas[i].addEventListener('click', function () {
         var inp = document.getElementById('fCor');
@@ -725,6 +915,7 @@
         inp.dispatchEvent(new Event('input'));
       });
     }
+    marcarCorAtiva();
 
     // ---------- lista / CRUD ----------
     function renderLista() {
@@ -738,8 +929,8 @@
         var cls = (z.id === editandoId) ? 'zona-item editando' : 'zona-item';
         return '<div class="' + cls + '">'
           + '<span class="swatch" style="--swatch:' + esc(z.cor) + '"></span>'
-          + '<span class="info"><b>' + esc(z.rotulo) + '</b>' + esc(z.valor) + (a ? ' • ' + a : '')
-          + ((z.ruas && z.ruas.length) ? ' • ' + z.ruas.length + ' rua(s)' : '') + '</span>'
+          + '<span class="info"><b>' + esc(z.rotulo) + '</b><span>' + esc(z.valor) + (a ? ' • ' + a : '')
+          + ((z.ruas && z.ruas.length) ? ' • ' + z.ruas.length + ' rua(s)' : '') + '</span></span>'
           + '<button type="button" class="btn btn-secondary" data-acao="editar" data-id="' + esc(z.id) + '">Editar</button>'
           + '<button type="button" class="btn btn-danger" data-acao="excluir" data-id="' + esc(z.id) + '">Excluir</button>'
           + '</div>';
@@ -752,6 +943,48 @@
       if (!txt) { el.className = 'msg'; return; }
       el.className = 'msg ' + (tipo === 'erro' ? 'msg-erro' : 'msg-ok');
     }
+
+    // ---------- máscaras do formulário ----------
+    // Valor: digite apenas números; os dois últimos viram centavos (250000 -> 2.500,00).
+    function formatarMoeda(digitos) {
+      digitos = String(digitos || '').replace(/\D/g, '').slice(0, 12);
+      if (!digitos) return '';
+      return (parseInt(digitos, 10) / 100)
+        .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function valorParaCampo(v) {
+      var s = String(v || '');
+      var d = s.replace(/\D/g, '');
+      if (!d) return '';
+      if (s.indexOf(',') < 0) d += '00'; // valor legado inteiro (ex.: "2500")
+      return formatarMoeda(d);
+    }
+    function rotuloParaCampo(r) {
+      var m = String(r || '').match(/\d+/);
+      return m ? m[0].slice(-3) : '';
+    }
+    function marcarCorAtiva() {
+      var atual = String(document.getElementById('fCor').value || '').toLowerCase();
+      var achou = false;
+      for (var j = 0; j < botoesPaletas.length; j++) {
+        var b = botoesPaletas[j];
+        var ativa = b.getAttribute('data-cor').toLowerCase() === atual;
+        if (ativa) achou = true;
+        b.classList.toggle('ativa', ativa);
+        b.setAttribute('aria-pressed', ativa ? 'true' : 'false');
+      }
+      var custom = document.getElementById('corOutra');
+      if (custom) {
+        custom.classList.toggle('ativa', !achou);
+        custom.style.setProperty('--cor', atual);
+      }
+    }
+    document.getElementById('fRotulo').addEventListener('input', function () {
+      this.value = this.value.replace(/\D/g, '').slice(0, 3);
+    });
+    document.getElementById('fValor').addEventListener('input', function () {
+      this.value = formatarMoeda(this.value);
+    });
 
     function cancelarEdicao() {
       editandoId = null;
@@ -768,10 +1001,11 @@
     function abrirFormulario(z) {
       editandoId = z ? z.id : null;
       document.getElementById('formTitulo').textContent = z ? 'Editar zona' : 'Nova zona';
-      document.getElementById('fRotulo').value = z ? (z.rotulo || '') : '';
-      document.getElementById('fValor').value = z ? (z.valor || '') : '';
+      document.getElementById('fRotulo').value = z ? rotuloParaCampo(z.rotulo) : '';
+      document.getElementById('fValor').value = z ? valorParaCampo(z.valor) : '';
       document.getElementById('fRuas').value = z ? (z.ruas || []).join('\n') : '';
-      document.getElementById('fCor').value = z ? (z.cor || '#3388ff') : '#3388ff';
+      document.getElementById('fCor').value = z ? (z.cor || '#1f5f8b') : '#1f5f8b';
+      marcarCorAtiva();
       document.getElementById('fLegenda').checked = z ? !!z.legenda : true;
       document.getElementById('fRotuloMapa').checked = z ? !!z.rotuloMapa : true;
       areasDesenho = z ? JSON.parse(JSON.stringify(z.geometria || [])) : [];
@@ -824,14 +1058,38 @@
       mensagem('');
     });
 
+    // Traduz os codigos de validacao do servidor para uma mensagem amigavel.
+    function descreverErroServidor(erro) {
+      var s = String(erro || '');
+      if (s === 'rotulo invalido') return 'rótulo inválido';
+      if (s === 'valor invalido') return 'valor inválido';
+      if (s === 'cor invalida') return 'cor inválida';
+      if (s === 'ruas invalido') return 'ruas inválidas (cada rua pode ter no máximo 120 caracteres)';
+      if (s === 'corpo invalido') return 'dados inválidos';
+      return s;
+    }
+
     document.getElementById('btnSalvarZona').addEventListener('click', async function () {
-      var rotulo = document.getElementById('fRotulo').value.trim();
-      if (!rotulo) { mensagem('Informe o rótulo da zona.', 'erro'); return; }
+      var numRotulo = document.getElementById('fRotulo').value.replace(/\D/g, '');
+      if (!numRotulo) { mensagem('Informe o número da zona (até 3 dígitos).', 'erro'); return; }
+      var rotulo = 'Zona ' + numRotulo;
       if (pontosDesenho.length) { mensagem('Conclua (Enter) ou limpe o desenho atual antes de salvar.', 'erro'); return; }
+      var valorCampo = document.getElementById('fValor').value.trim();
+      var linhasRuas = document.getElementById('fRuas').value.split('\n')
+        .map(function (s) { return s.trim(); }).filter(Boolean);
+      for (var li = 0; li < linhasRuas.length; li++) {
+        if (linhasRuas[li].length > 120) {
+          mensagem('A linha ' + (li + 1) + ' de "Ruas da zona" tem ' + linhasRuas[li].length
+            + ' caracteres; o máximo é 120 por rua. Separe as ruas em linhas.', 'erro');
+          document.getElementById('fRuas').focus();
+          return;
+        }
+      }
+      if (linhasRuas.length > 500) { mensagem('Máximo de 500 ruas por zona.', 'erro'); return; }
       var dados = {
         rotulo: rotulo,
-        valor: document.getElementById('fValor').value.trim(),
-        ruas: [...new Set(document.getElementById('fRuas').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean))],
+        valor: valorCampo ? 'R$ ' + valorCampo : '',
+        ruas: [...new Set(linhasRuas)],
         cor: document.getElementById('fCor').value,
         legenda: document.getElementById('fLegenda').checked,
         rotuloMapa: document.getElementById('fRotuloMapa').checked,
@@ -842,29 +1100,9 @@
       dados.geometria = vgSalvar.geometria;
       areasDesenho = vgSalvar.geometria;
       var idEdit = editandoId;
-      var falhouSalvar = false;
-      var erroSalvar = '';
-      try {
-        if (backend) {
-          var url = idEdit ? '/api/zonas/' + encodeURIComponent(idEdit) : '/api/zonas';
-          var r = await fetch(url, {
-            method: idEdit ? 'PUT' : 'POST',
-            headers: Object.assign({ 'Content-Type': 'application/json' }, cabecalhoAuth()),
-            body: JSON.stringify(dados)
-          });
-          if (!r.ok) throw new Error('falha no servidor (' + r.status + ')');
-          var salvo = normalizarZona(await r.json());
-          if (idEdit) zonas = zonas.map(function (z) { return z.id === idEdit ? salvo : z; });
-          else zonas.push(salvo);
-        } else { throw new Error('modo local'); }
-      } catch (err) {
-        var msg = (err && err.message) ? err.message : 'erro';
-        if (msg !== 'modo local') {
-          // falha real da API: sinaliza para exibir mensagem de erro (mensagem visivel)
-          falhouSalvar = true;
-          erroSalvar = msg;
-        }
-        backend = false; atualizarStatus();
+
+      // Modo local (aberto sem servidor): mantem o comportamento anterior.
+      if (!backend) {
         if (idEdit) {
           dados.id = idEdit;
           zonas = zonas.map(function (z) { return z.id === idEdit ? normalizarZona(dados) : z; });
@@ -872,13 +1110,40 @@
           dados.id = novoId();
           zonas.push(normalizarZona(dados));
         }
+        salvarCacheLocal();
+        cancelarEdicao();
+        renderLista();
+        atualizarPreview();
+        mensagem('Zona salva neste navegador.');
+        return;
+      }
+
+      try {
+        var url = idEdit ? '/api/zonas/' + encodeURIComponent(idEdit) : '/api/zonas';
+        var r = await fetch(url, {
+          method: idEdit ? 'PUT' : 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, cabecalhoAuth()),
+          body: JSON.stringify(dados)
+        });
+        if (!r.ok) {
+          var ej = await r.json().catch(function () { return {}; });
+          console.warn('Salvar zona rejeitado pelo servidor:', ej.erro || ('HTTP ' + r.status));
+          mensagem('Não foi possível salvar: ' + descreverErroServidor(ej.erro || ('falha no servidor (' + r.status + ')'))
+            + '. Corrija os dados e tente novamente.', 'erro');
+          return; // mantem o formulario aberto e nao cria copia apenas no navegador
+        }
+        var salvo = normalizarZona(await r.json());
+        if (idEdit) zonas = zonas.map(function (z) { return z.id === idEdit ? salvo : z; });
+        else zonas.push(salvo);
+      } catch (err) {
+        mensagem('Falha de conexão com o servidor. Verifique se ele está rodando e tente novamente.', 'erro');
+        return; // mantem o formulario aberto; nada e salvo apenas no navegador
       }
       salvarCacheLocal();
       cancelarEdicao();
       renderLista();
       atualizarPreview();
-      if (falhouSalvar) mensagem('Falha ao salvar no servidor (' + erroSalvar + '). Zona salva neste navegador.', 'erro');
-      else mensagem(backend ? 'Zona salva no servidor.' : 'Zona salva neste navegador.');
+      mensagem('Zona salva no servidor.');
     });
 
     // ---------- exportar / importar JSON (backup) ----------

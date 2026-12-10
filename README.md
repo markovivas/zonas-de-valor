@@ -182,7 +182,8 @@ Coordenadas em **pixels da imagem** (origem no canto superior esquerdo), uma lis
 - **Editar:** arrastar vértices ou o interior da área; o ponto médio de uma aresta insere um vértice; Alt+clique (ou botão direito) apaga um vértice; `Ctrl+Z` / `Ctrl+Y` desfaz/refaz.
 - **Snap:** grudando vértices no vértice de outra zona (tolerância de 12 px de tela, ligável no formulário).
 - **Validação:** anéis com menos de 3 pontos, duplicados, auto-interseção, área zero, furo fora da área ou cruzando a borda e áreas que se cruzam são recusados — no admin ao concluir/salvar e no servidor na API.
-- **Backup:** “Exportar JSON” baixa `zonas-export.json`; “Importar JSON” valida o arquivo e substitui as zonas atuais.
+- **Formulário:** o rótulo é sempre **“Zona NNN”** (o formulário limita a 3 dígitos e aplica o prefixo automaticamente); o **valor** aceita apenas números e é formatado em reais (`R$ 1.234,56`). As cores rápidas são os botões Azul/Vermelho/Verde/Cinza, com uma opção para cor personalizada.
+- **Backup:** os ícones de exportar/importar JSON baixam `zonas-export.json`; a importação valida o arquivo e substitui as zonas atuais.
 
 ## Testes
 
