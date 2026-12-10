@@ -64,8 +64,30 @@
     .leaflet-interactive { cursor: pointer; }
     /* halo branco nos textos dos marcadores (leitura sobre tiles/ruas) */
     .leaflet-div-icon { text-shadow: 0 0 3px #fff; }
+    #controleCamadas {
+      position: absolute; top: 10px; right: 10px; z-index: 1001; width: 240px;
+      max-width: calc(100vw - 20px); background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 10px; font-size: 12px;
+    }
+    #controleCamadas .camada-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #controleCamadas .camada-titulo { font-weight: 700; margin: 0; }
+    #camadaCorpo { margin-top: 6px; }
+    #controleCamadas.recolhido { width: auto; padding: 6px 8px 6px 10px; }
+    #controleCamadas.recolhido #camadaCorpo { display: none; }
+    .camada-toggle {
+      border: 0; background: transparent; color: var(--muted); cursor: pointer;
+      font-size: 13px; line-height: 1; padding: 2px 5px; border-radius: 4px;
+    }
+    .camada-toggle:hover { background: #eef1f5; color: var(--text); }
+    .camada-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .camada-item { margin: 0 0 8px; }
+    .camada-item:last-child { margin-bottom: 0; }
+    .camada-rotulo { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); margin-bottom: 3px; }
+    .camada-rotulo b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .camada-item input[type="range"] { width: 100%; height: 16px; accent-color: var(--primary); cursor: pointer; }
     @media (max-width: 600px) {
       #buscaRuaBox { left: 10px; right: 10px; width: auto; max-width: none; }
+      #controleCamadas { top: 62px; width: 200px; }
     }
   </style>
 </head>
@@ -83,6 +105,32 @@
   </div>
   <div id="statusLoad" hidden>Carregando zonas…</div>
   <div id="seloPgc">PGV – Município</div>
+
+  <!-- Controle de opacidade por camada -->
+  <div id="controleCamadas" aria-label="Opacidade das camadas">
+    <div class="camada-topo">
+      <span class="camada-titulo">Camadas</span>
+      <button type="button" id="btnToggleCamadas" class="camada-toggle" aria-expanded="true" aria-controls="camadaCorpo" title="Ocultar painel">▾</button>
+    </div>
+    <div id="camadaCorpo">
+      <div class="camada-item">
+        <div class="camada-rotulo"><span>Base do Mapa</span><b id="valBase">100%</b></div>
+        <input type="range" id="opBase" min="0" max="100" value="100" aria-label="Opacidade da base do mapa">
+      </div>
+      <div class="camada-item">
+        <div class="camada-rotulo"><span>Marcações</span><b id="valCamada02">75%</b></div>
+        <input type="range" id="opCamada02" min="0" max="100" value="75" aria-label="Opacidade das marcações">
+      </div>
+      <div class="camada-item">
+        <div class="camada-rotulo"><span>Zonas</span><b id="valZonas">100%</b></div>
+        <input type="range" id="opZonas" min="0" max="100" value="100" aria-label="Opacidade das zonas">
+      </div>
+      <div class="camada-item">
+        <div class="camada-rotulo"><span>Números/círculos</span><b id="valNumeros">100%</b></div>
+        <input type="range" id="opNumeros" min="0" max="100" value="100" aria-label="Opacidade dos números e círculos">
+      </div>
+    </div>
+  </div>
 
   <!-- Leaflet JS (CDN) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -118,37 +166,71 @@
 
     var map;
     var boundsGeo = L.latLngBounds([[0, 0], [4493, 0], [4493, 3179], [0, 3179]].map(oldParaLonLat));
+
+    // ---------- opacidade por camada ----------
+    // Base/tiles, Camada 02 (vetores), Zonas e Numeros/circulos usam panes separados.
+    var camadaBaseAtual = null;
+    var OP_KEY = 'pgvOpacidadesV1';
+    var opacidades = { base: 100, camada02: 75, zonas: 100, numeros: 100 };
+    try {
+      var opSalvas = JSON.parse(localStorage.getItem(OP_KEY) || 'null');
+      if (opSalvas && typeof opSalvas === 'object') {
+        ['base', 'camada02', 'zonas', 'numeros'].forEach(function (k) {
+          if (typeof opSalvas[k] === 'number' && opSalvas[k] >= 0 && opSalvas[k] <= 100) opacidades[k] = opSalvas[k];
+        });
+      }
+    } catch (e) { /* preferencias invalidas: mantem padroes */ }
+    function criarPanes() {
+      map.createPane('camada02'); map.getPane('camada02').style.zIndex = 350;
+      map.createPane('zonas'); map.getPane('zonas').style.zIndex = 390;
+      map.createPane('numeros'); map.getPane('numeros').style.zIndex = 450;
+    }
+    function aplicarOpacidades() {
+      if (camadaBaseAtual && camadaBaseAtual.setOpacity) camadaBaseAtual.setOpacity(opacidades.base / 100);
+      var p;
+      p = map.getPane('camada02'); if (p) p.style.opacity = opacidades.camada02 / 100;
+      p = map.getPane('zonas'); if (p) p.style.opacity = opacidades.zonas / 100;
+      p = map.getPane('numeros'); if (p) p.style.opacity = opacidades.numeros / 100;
+    }
+
     if (!MODO_PIXEL) {
       // Modo geografico (padrao): OSM + Camada 02 (ponte) + zonas convertidas.
       map = L.map('map', { minZoom: 3, maxZoom: 19 });
-      map.createPane('camada02');
-      map.getPane('camada02').style.zIndex = 350;
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      criarPanes();
+      camadaBaseAtual = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       }).addTo(map);
+      // Camada 02 dividida em duas: vetores (linhas/circulos) e numeros (marcadores),
+      // para que cada uma tenha seu proprio controle de opacidade.
       fetch('camada02.geojson').then(function (r) { return r.ok ? r.json() : null; })
         .then(function (fc) {
           if (!fc) return;
           L.geoJSON(fc, {
             pane: 'camada02',
             interactive: false,
+            filter: function (f) { return f.geometry && f.geometry.type !== 'Point'; },
             style: function (f) {
-              // Camada 02 como referencia: opacidade padrao um pouco menor (controle de ajuste fica no admin)
-              if (f.properties.tipo === 'linha') return { color: f.properties.cor, weight: 2, opacity: 0.75 };
-              if (f.properties.tipo === 'circulo') return { color: '#cc0000', weight: 1.5, fill: false, opacity: 0.75 };
+              if (f.properties.tipo === 'linha') return { color: f.properties.cor, weight: 2 };
+              if (f.properties.tipo === 'circulo') return { color: '#cc0000', weight: 1.5, fill: false };
               return {};
-            },
-            pointToLayer: function (f, latlng) {
-              return L.marker(latlng, {
-                interactive: false,
-                icon: L.divIcon({
-                  className: 'num-zona', html: String(f.properties.numero),
-                  iconSize: [22, 22], iconAnchor: [11, 11]
-                })
-              });
             }
           }).addTo(map);
+          var numeros = L.layerGroup();
+          fc.features.forEach(function (f) {
+            if (!f.geometry || f.geometry.type !== 'Point') return;
+            var c = f.geometry.coordinates;
+            L.marker([c[1], c[0]], {
+              pane: 'numeros',
+              interactive: false,
+              icon: L.divIcon({
+                className: 'num-zona', html: String(f.properties.numero),
+                iconSize: [22, 22], iconAnchor: [11, 11]
+              })
+            }).addTo(numeros);
+          });
+          numeros.addTo(map);
+          aplicarOpacidades();
         }).catch(function () { /* sem Camada 02: mapa segue com OSM + zonas */ });
     } else {
       // Modo pixel (fallback ?pixel=1): CRS simples com escala 1/64;
@@ -161,6 +243,7 @@
         minZoom: 0,
         maxZoom: 8
       });
+      criarPanes();
 
       // No CRS.Simple a linha do tile e negativa a partir da origem (lat 0, canto inferior-esquerdo).
       // Os arquivos tambem sao ancorados na base (y=0 na faixa inferior, ver gerar_tiles.py):
@@ -179,7 +262,8 @@
       var camadaBase = null;
       function adicionarBase() {
         if (!USAR_TILES) {
-          L.imageOverlay(imageUrl, bounds).addTo(map);
+          camadaBaseAtual = L.imageOverlay(imageUrl, bounds).addTo(map);
+          aplicarOpacidades();
           return;
         }
         var erros = 0;
@@ -196,10 +280,12 @@
           if (camadaBase && ++erros > 10) {
             map.removeLayer(camadaBase);
             camadaBase = null;
-            L.imageOverlay(imageUrl, bounds).addTo(map);
+            camadaBaseAtual = L.imageOverlay(imageUrl, bounds).addTo(map);
+            aplicarOpacidades();
           }
         });
         camadaBase.addTo(map);
+        camadaBaseAtual = camadaBase;
       }
       adicionarBase();
     }
@@ -253,7 +339,7 @@
               return anel.map(function (q) { return MODO_PIXEL ? px(q[0], q[1]) : oldParaLonLat(q); });
             });
           var estiloBase = estiloZona(z.cor || '#3388ff');
-          var poly = L.polygon(aneis, estiloBase);
+          var poly = L.polygon(aneis, Object.assign({ pane: 'zonas' }, estiloBase));
           var popupConteudo = '<b>' + esc(z.rotulo || '') + '</b>'
             + '<div class="popup-valor"><b>Valor:</b> ' + esc(z.valor || '—') + '</div>'
             + '<div><b>Ruas:</b> ' + ruasListaHtml + '</div>';
@@ -389,6 +475,50 @@
         .then(function (lista) { if (lista) renderizarZonas(lista); if (stLoad) stLoad.hidden = true; })
         .catch(function () { if (stLoad) stLoad.hidden = true; });
     }
+
+    // ---------- controles de opacidade por camada ----------
+    var CONTROLES_OPACIDADE = [
+      { id: 'opBase', valor: 'valBase', chave: 'base' },
+      { id: 'opCamada02', valor: 'valCamada02', chave: 'camada02' },
+      { id: 'opZonas', valor: 'valZonas', chave: 'zonas' },
+      { id: 'opNumeros', valor: 'valNumeros', chave: 'numeros' }
+    ];
+    CONTROLES_OPACIDADE.forEach(function (c) {
+      var inp = document.getElementById(c.id);
+      var rot = document.getElementById(c.valor);
+      if (!inp || !rot) return;
+      inp.value = opacidades[c.chave];
+      rot.textContent = opacidades[c.chave] + '%';
+      inp.addEventListener('input', function () {
+        opacidades[c.chave] = parseInt(inp.value, 10) || 0;
+        rot.textContent = opacidades[c.chave] + '%';
+        aplicarOpacidades();
+        try { localStorage.setItem(OP_KEY, JSON.stringify(opacidades)); } catch (e) { /* sem storage */ }
+      });
+    });
+
+    // Recolher/expandir o painel de camadas (estado salvo no localStorage).
+    (function () {
+      var painel = document.getElementById('controleCamadas');
+      var botao = document.getElementById('btnToggleCamadas');
+      if (!painel || !botao) return;
+      function definirAberto(aberto) {
+        painel.classList.toggle('recolhido', !aberto);
+        botao.setAttribute('aria-expanded', String(aberto));
+        botao.textContent = aberto ? '▾' : '▸';
+        botao.title = aberto ? 'Ocultar painel' : 'Mostrar painel';
+      }
+      var aberto = true;
+      try { aberto = localStorage.getItem('pgvCamadasAberto') !== '0'; } catch (e) { /* padrao aberto */ }
+      definirAberto(aberto);
+      botao.addEventListener('click', function () {
+        aberto = !aberto;
+        definirAberto(aberto);
+        try { localStorage.setItem('pgvCamadasAberto', aberto ? '1' : '0'); } catch (e) { /* sem storage */ }
+      });
+    })();
+
+    aplicarOpacidades();
 
     // Zoom inicial para caber a folha inteira na tela
     map.fitBounds(MODO_PIXEL ? bounds : boundsGeo);

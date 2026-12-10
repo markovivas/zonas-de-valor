@@ -38,7 +38,7 @@ Sem o servidor (abrindo os `.html` direto do disco), tudo funciona em modo local
 
 | Arquivo | Descrição |
 |---|---|
-| `index.html` | Mapa público (sem legenda e sem rótulos). Desenha as zonas salvas. |
+| `index.html` | Mapa público (sem legenda e sem rótulos). Desenha as zonas salvas e tem controle de opacidade por camada (base do mapa, marcações, zonas e números/círculos), com painel recolhível; as preferências ficam no `localStorage`. |
 | `admin.html` | Administração: CRUD de zonas, desenho/edição de polígonos, legenda e rótulos (só aqui), exportar/importar JSON. |
 | `tela_login.html` | Tela de login (acesso ao admin). O botão “Visualizar Mapa” leva ao mapa sem login. |
 | `server.js` | Servidor Node (sem dependências): serve os arquivos e a API REST. |
