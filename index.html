@@ -3,30 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mapa Interativo - Zonas</title>
+  <title>Mapa Interativo - Sistema de Zonas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='8' fill='%231f5f8b'/%3E%3C/svg%3E">
 
   <!-- Leaflet CSS (CDN) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 
   <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d7dbe2;
+      --primary: #1f5f8b;
+      --danger: #b42318;
+      --radius: 8px;
+      --shadow: 0 1px 4px rgba(0,0,0,.12);
+    }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { height: 100%; }
-    #map { width: 100vw; height: 100vh; background: #f0f0f0; }
+    body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    #map { width: 100vw; height: 100vh; background: var(--bg); }
     #buscaRuaBox {
       position: absolute; top: 10px; left: 58px; z-index: 1001; width: 300px;
-      max-width: calc(100vw - 76px); background: #fff; border-radius: 4px;
-      box-shadow: 0 1px 5px rgba(0,0,0,0.35); font-family: Arial, sans-serif;
+      max-width: calc(100vw - 76px); background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px;
     }
-    #buscaRua { width: 100%; padding: 8px 10px; border: none; border-radius: 4px; font-size: 14px; box-sizing: border-box; }
-    #buscaRua:focus { outline: none; }
-    .busca-item { padding: 7px 10px; font-size: 13px; cursor: pointer; border-top: 1px solid #eee; }
+    #buscaRuaLinha { display: flex; align-items: center; gap: 6px; }
+    #buscaIcono { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius); color: var(--muted); flex: none; }
+    #buscaRua { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; box-sizing: border-box; background: var(--surface); color: var(--text); }
+    #buscaRua:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .busca-item { padding: 7px 10px; font-size: 13px; cursor: pointer; border-top: 1px solid var(--border); border-radius: 4px; }
     .busca-item:hover { background: #f0f0f0; }
-    .busca-item.sem-resultado { cursor: default; color: #666; }
+    .busca-item.selecionado { background: var(--primary); color: #fff; }
+    .busca-item.sem-resultado { cursor: default; color: var(--muted); }
     #buscaResultados { max-height: 300px; overflow-y: auto; }
     .num-zona {
       background: #fff; border: 1.5px solid #cc0000; color: #cc0000; border-radius: 50%;
       width: 22px; height: 22px; line-height: 19px; text-align: center; font: bold 11px Arial;
+    }
+    .popup-valor { font-weight: bold; color: var(--primary); margin: 2px 0; }
+    .popup-ruas-lista { max-height: 120px; overflow-y: auto; margin: 4px 0 0 18px; }
+    .popup-ruas-lista li { margin: 2px 0; }
+    #seloPgc { position: absolute; bottom: 10px; left: 10px; z-index: 1000; background: rgba(255,255,255,.85); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 10px; font-size: 12px; color: var(--muted); box-shadow: var(--shadow); }
+    #statusLoad { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1002; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px 12px; font-size: 13px; color: var(--muted); }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid var(--primary); outline-offset: 1px;
+    }
+    .leaflet-interactive { cursor: pointer; }
+    /* halo branco nos textos dos marcadores (leitura sobre tiles/ruas) */
+    .leaflet-div-icon { text-shadow: 0 0 3px #fff; }
+    @media (max-width: 600px) {
+      #buscaRuaBox { left: 10px; right: 10px; width: auto; max-width: none; }
     }
   </style>
 </head>
@@ -34,9 +64,16 @@
 
   <div id="map"></div>
   <div id="buscaRuaBox">
-    <input id="buscaRua" type="text" placeholder="Buscar rua…" autocomplete="off">
+    <div id="buscaRuaLinha">
+      <span id="buscaIcono" class="busca-icono" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </span>
+      <input id="buscaRua" type="text" placeholder="Buscar rua…" autocomplete="off" aria-label="Buscar rua">
+    </div>
     <div id="buscaResultados"></div>
   </div>
+  <div id="statusLoad" hidden>Carregando zonas…</div>
+  <div id="seloPgc">PGV – Município</div>
 
   <!-- Leaflet JS (CDN) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -52,6 +89,9 @@
     // no teste de refino — ver refino_transformacao.json/testar_refino.py).
     var MATRIZ_3857 = { a: 3.010175476872495, b: -0.010255041345317295, c: -5046981.552049244,
                         d: -0.007408865662384514, e: -3.032617805453583, f: -2469937.9989487575 };
+    // Identidade/contexto: selo fixo (configuravel via var MUNICIPIO)
+    var MUNICIPIO = 'Município';
+    try { document.getElementById('seloPgc').textContent = 'PGV – ' + MUNICIPIO; } catch (e) { /* selo ausente */ }
     function oldParaLonLat(p) {
       var X = MATRIZ_3857.a * p[0] + MATRIZ_3857.b * p[1] + MATRIZ_3857.c;
       var Y = MATRIZ_3857.d * p[0] + MATRIZ_3857.e * p[1] + MATRIZ_3857.f;
@@ -85,8 +125,9 @@
             pane: 'camada02',
             interactive: false,
             style: function (f) {
-              if (f.properties.tipo === 'linha') return { color: f.properties.cor, weight: 2, opacity: 0.85 };
-              if (f.properties.tipo === 'circulo') return { color: '#cc0000', weight: 1.5, fill: false };
+              // Camada 02 como referencia: opacidade padrao um pouco menor (controle de ajuste fica no admin)
+              if (f.properties.tipo === 'linha') return { color: f.properties.cor, weight: 2, opacity: 0.75 };
+              if (f.properties.tipo === 'circulo') return { color: '#cc0000', weight: 1.5, fill: false, opacity: 0.75 };
               return {};
             },
             pointToLayer: function (f, latlng) {
@@ -164,7 +205,8 @@
     var ESCALA_X = TILE_W / 4493, ESCALA_Y = TILE_H / 3179;
     function px(x, yTop) { return [TILE_H - yTop * ESCALA_Y, x * ESCALA_X]; }
     function estiloZona(fillColor) {
-      return { color: '#000000', weight: 3, fillColor: fillColor, fillOpacity: 0.5 };
+      // contorno #1f2937, weight 2, fillOpacity ~0.35 (ver implementacoes_futuras.md 6.4)
+      return { color: '#1f2937', weight: 2, fillColor: fillColor, fillOpacity: 0.35 };
     }
     function areasDe(z) {
       if (!z) return [];
@@ -175,6 +217,7 @@
     var camadaZonas = L.layerGroup().addTo(map);
     var zonasAtuais = [];
     var poligonosPorZona = [];
+    var baseEstilos = []; // estilo base por zona (para destaque da zona selecionada)
     function esc(s) {
       return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -187,20 +230,31 @@
       camadaZonas.clearLayers();
       zonasAtuais = Array.isArray(lista) ? lista : [];
       poligonosPorZona = [];
+      baseEstilos = [];
       zonasAtuais.forEach(function (z, zi) {
         poligonosPorZona[zi] = [];
-        var ruasTxt = (Array.isArray(z.ruas) && z.ruas.length) ? z.ruas.map(esc).join(', ') : '—';
+        baseEstilos[zi] = [];
+        var ruasListaHtml = (Array.isArray(z.ruas) && z.ruas.length)
+          ? '<ul class="popup-ruas-lista">' + z.ruas.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>'
+          : '—';
         areasDe(z).forEach(function (a) {
           if (!a || !Array.isArray(a.externo) || a.externo.length < 3) return;
           var aneis = [a.externo].concat(Array.isArray(a.buracos) ? a.buracos : [])
             .map(function (anel) {
               return anel.map(function (q) { return MODO_PIXEL ? px(q[0], q[1]) : oldParaLonLat(q); });
             });
-          var poly = L.polygon(aneis, estiloZona(z.cor || '#3388ff'));
-          poly.bindPopup('<b>' + esc(z.rotulo || '') + '</b><br>Valor: ' + esc(z.valor || '—')
-            + '<br><b>Ruas:</b> ' + ruasTxt);
+          var estiloBase = estiloZona(z.cor || '#3388ff');
+          var poly = L.polygon(aneis, estiloBase);
+          var popupConteudo = '<b>' + esc(z.rotulo || '') + '</b>'
+            + '<div class="popup-valor"><b>Valor:</b> ' + esc(z.valor || '—') + '</div>'
+            + '<div><b>Ruas:</b> ' + ruasListaHtml + '</div>';
+          poly.bindPopup(popupConteudo);
+          // feedback no mapa: hover aumenta opacidade levemente
+          poly.on('mouseover', function () { poly.setStyle(Object.assign({}, estiloBase, { fillOpacity: 0.5 })); });
+          poly.on('mouseout', function () { poly.setStyle(estiloBase); });
           poly.addTo(camadaZonas);
           poligonosPorZona[zi].push(poly);
+          baseEstilos[zi].push(estiloBase);
         });
       });
       var inpBusca = document.getElementById('buscaRua');
@@ -208,6 +262,15 @@
     }
 
     // Busca de ruas: casa com as ruas cadastradas nas zonas (admin) e destaca a zona.
+    // Destaque da zona escolhida na busca de rua (contorno mais forte/tracejado)
+    function destacarZona(zi) {
+      poligonosPorZona.forEach(function (polys, i) {
+        polys.forEach(function (poly, j) {
+          var base = (baseEstilos[i] && baseEstilos[i][j]) ? baseEstilos[i][j] : estiloZona('#3388ff');
+          poly.setStyle(i === zi ? Object.assign({}, base, { color: '#1f5f8b', weight: 3, dashArray: '6 4' }) : base);
+        });
+      });
+    }
     function selecionarRua(zi) {
       if (typeof camadaDestaque !== 'undefined') camadaDestaque.clearLayers();
       var polys = poligonosPorZona[zi] || [];
@@ -217,6 +280,7 @@
         p.getLatLngs().forEach(function (r) { r.forEach(function (ll) { pts.push(ll); }); });
       });
       if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.35), { maxZoom: MODO_PIXEL ? 6 : 17 });
+      destacarZona(zi);
       polys[0].openPopup();
     }
     function atualizarBusca() {
@@ -260,7 +324,7 @@
         var d = document.createElement('div');
         d.className = 'busca-item';
         d.textContent = m.rua + ' — ' + (z.rotulo || '');
-        d.addEventListener('click', function () { selecionarRua(m.zi); });
+        d.addEventListener('click', function () { d.classList.add('selecionado'); selecionarRua(m.zi); });
         box.appendChild(d);
       });
       gruposOsm.slice(0, 8).forEach(function (g) {
@@ -281,15 +345,18 @@
     function carregarRuasOsm() {
       if (MODO_PIXEL || ruasOsm) return Promise.resolve(ruasOsm);
       if (!ruasOsmPromise) {
+        var stLoad = document.getElementById('statusLoad');
+        if (stLoad) { stLoad.hidden = false; stLoad.textContent = 'Buscando ruas…'; }
         ruasOsmPromise = fetch('ruas-osm.geojson')
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (fc) {
             ruasOsm = fc ? fc.features : [];
+            if (stLoad) stLoad.hidden = true;
             var inp = document.getElementById('buscaRua');
             if (inp && inp.value.trim()) atualizarBusca();
             return ruasOsm;
           })
-          .catch(function () { ruasOsm = []; return ruasOsm; });
+          .catch(function () { ruasOsm = []; if (stLoad) stLoad.hidden = true; return ruasOsm; });
       }
       return ruasOsmPromise;
     }
@@ -307,9 +374,11 @@
     }
     try { renderizarZonas(JSON.parse(localStorage.getItem('pgvZonasAdminV2') || '[]')); } catch (e) { /* so a imagem */ }
     if (location.protocol === 'http:' || location.protocol === 'https:') {
+      var stLoad = document.getElementById('statusLoad');
+      if (stLoad) { stLoad.hidden = false; stLoad.textContent = 'Carregando zonas…'; }
       fetch('/api/zonas').then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (lista) { if (lista) renderizarZonas(lista); })
-        .catch(function () { /* mantem as zonas locais */ });
+        .then(function (lista) { if (lista) renderizarZonas(lista); if (stLoad) stLoad.hidden = true; })
+        .catch(function () { if (stLoad) stLoad.hidden = true; });
     }
 
     // Zoom inicial para caber a folha inteira na tela

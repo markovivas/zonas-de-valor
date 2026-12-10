@@ -1,4 +1,15 @@
 # Artefatos de criacao/georreferenciamento (nao usados no runtime)
 geojosn.geojson
 imagem_modificado.tif
+imagem_modificado.tif.aux.xml
 geojosn-otimizado.geojson
+
+# Operacional
+node_modules/
+*.log
+*.tmp
+.DS_Store
+
+# Politica de dados: data/ e data/backups/ sao versionados (banco local de uma
+# instalacao; os backups sao copias JSON pequenas). Ajuste aqui se a politica
+# de producao mudar.

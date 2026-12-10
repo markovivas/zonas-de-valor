@@ -4,7 +4,8 @@
   "private": true,
   "description": "Mapa interativo de zonas (PGV) com admin e API REST",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node validacao.test.js && node server.test.js"
   },
   "engines": {
     "node": ">=18"

@@ -3,56 +3,92 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Administrador - Zonas</title>
+  <title>Administrador - Sistema de Zonas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='8' fill='%231f5f8b'/%3E%3C/svg%3E">
 
   <!-- Leaflet CSS (CDN) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 
   <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d7dbe2;
+      --primary: #1f5f8b;
+      --danger: #b42318;
+      --radius: 8px;
+      --shadow: 0 1px 4px rgba(0,0,0,.12);
+    }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: Arial, sans-serif; color: #111; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
     header { padding: 14px 18px 6px; }
     header h1 { font-size: 20px; margin-bottom: 6px; }
-    header p { font-size: 13px; color: #444; max-width: 1100px; }
+    header p { font-size: 13px; color: var(--muted); max-width: 1100px; }
     .layout { display: flex; gap: 16px; padding: 12px 18px 18px; align-items: flex-start; }
-    #painel { width: 340px; flex: none; }
+    #painel { width: 340px; flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
     #painel button { padding: 7px 11px; margin: 3px 4px 3px 0; cursor: pointer; }
     #painel button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn { padding: 7px 11px; margin: 3px 4px 3px 0; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: var(--radius); font-size: 13px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-secondary { background: var(--surface); }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
     .zona-item {
-      display: flex; align-items: center; gap: 8px; border: 1px solid #bbb; border-radius: 6px;
-      padding: 8px 10px; margin-bottom: 8px;
+      display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 10px; margin-bottom: 8px; background: var(--surface);
     }
-    .zona-item .swatch { width: 18px; height: 18px; flex: none; border: 1px solid #000; }
+    .zona-item.editando { border-color: var(--primary); background: #eef4fa; box-shadow: inset 0 0 0 1px var(--primary); }
+    .zona-item .swatch { width: 18px; height: 18px; flex: none; border: 1px solid #000; background: var(--swatch, #ccc); }
     .zona-item .info { flex: 1; font-size: 13px; }
     .zona-item .info b { display: block; }
-    #formZona { border: 1px solid #333; border-radius: 6px; padding: 12px; margin: 10px 0; }
+    #formZona { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 10px 0; background: var(--surface); }
     #formZona h2 { font-size: 16px; margin-bottom: 8px; }
     #formZona label { display: block; font-size: 13px; margin: 6px 0; }
     #formZona label.chk { display: flex; align-items: center; gap: 6px; }
     #formZona input[type="text"] { width: 100%; padding: 5px 6px; margin-top: 2px; }
     #formZona textarea { width: 100%; padding: 5px 6px; margin-top: 2px; font-family: inherit; }
     #formZona input[type="color"] { width: 56px; height: 28px; padding: 0; }
-    #desenhoHint { font-size: 12px; color: #555; margin: 6px 0; min-height: 16px; }
-    #msg { font-size: 13px; margin-top: 8px; min-height: 18px; color: #166534; }
+    #desenhoHint, .desenho-hint { font-size: 12px; color: var(--muted); margin: 6px 0; min-height: 16px; }
+    #msg { font-size: 13px; margin-top: 8px; min-height: 18px; padding: 6px 10px; border-radius: var(--radius); border: 1px solid transparent; }
+    #msg.msg-ok { background: #e7f6ec; border-color: #16653455; color: #166534; }
+    #msg.msg-erro { background: #fdecea; border-color: #b4231855; color: #b42318; }
     #map { flex: 1; height: 72vh; min-height: 420px; background: #f0f0f0; border: 1px solid #ccc; }
     #map.desenhando { cursor: crosshair; }
+    .aviso { background: #fff7e6; border: 1px solid #b45309; color: #92400e; border-radius: var(--radius); padding: 8px 10px; font-size: 13px; margin: 6px 0; }
+    .aviso.ativo { display: block; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid transparent; }
+    .badge-conectado { background: #e7f6ec; color: #166534; border-color: #16653455; }
+    .badge-local { background: #fdf3e3; color: #92400e; border-color: #92400e55; }
+    .controle { font-size: 13px; margin-bottom: 8px; }
+    .rotulo-controle { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .zonas-lista { margin-top: 10px; }
+    .vazio { font-size: 13px; color: var(--muted); }
+    .voltar { font-size: 13px; margin-top: 10px; }
+    .paletas { margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
     .legend {
-      background: #fff; padding: 10px 12px; border: 1px solid #333; border-radius: 4px;
-      box-shadow: 0 1px 5px rgba(0,0,0,0.3); line-height: 1.6; font-size: 13px; color: #111;
+      background: var(--surface); padding: 10px 12px; border: 1px solid #333; border-radius: 4px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.3); line-height: 1.6; font-size: 13px; color: var(--text);
     }
     .legend h4 { margin-bottom: 6px; font-size: 14px; }
     .legend i {
       display: inline-block; width: 16px; height: 16px; margin-right: 8px;
-      border: 1px solid #000; vertical-align: middle; opacity: 0.75;
+      border: 1px solid #000; vertical-align: middle; opacity: 0.75; background: var(--swatch, #ccc);
     }
     .rotulo-zona {
-      background: #fff; border: 1px solid #000; border-radius: 10px; padding: 1px 7px;
+      background: var(--surface); border: 1px solid #000; border-radius: 10px; padding: 1px 7px;
       font-size: 12px; font-weight: bold; white-space: nowrap; text-align: center;
     }
     .num-zona {
       background: #fff; border: 1.5px solid #cc0000; color: #cc0000; border-radius: 50%;
       width: 22px; height: 22px; line-height: 19px; text-align: center; font: bold 11px Arial;
+    }
+    /* halo branco nos textos dos marcadores (leitura sobre tiles/ruas) */
+    .leaflet-div-icon { text-shadow: 0 0 3px #fff; }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid var(--primary); outline-offset: 1px;
     }
     @media (max-width: 800px) {
       .layout { flex-direction: column; }
@@ -72,50 +108,61 @@
 
   <div class="layout">
     <section id="painel">
-      <p id="statusBackend" style="font-size:12px;color:#555;margin-bottom:6px;">Verificando servidor…</p>
-      <div id="ctrlCamada02" style="font-size:13px;margin-bottom:8px;">
-        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="chkCamada02" checked> Camada 02 (linhas/números do PDF)</label>
-        <label style="display:flex;align-items:center;gap:6px;">Opacidade <input type="range" id="opCamada02" min="0" max="1" step="0.05" value="0.9" style="flex:1;"></label>
+      <span id="statusBackend" class="badge badge-local">Verificando servidor…</span>
+      <div id="ctrlCamada02" class="controle">
+        <label class="rotulo-controle"><input type="checkbox" id="chkCamada02" checked> Camada 02 (linhas/números do PDF)</label>
+        <label class="rotulo-controle">Opacidade <input type="range" id="opCamada02" min="0" max="1" step="0.05" value="0.75"></label>
       </div>
-      <button id="btnAdicionar" type="button">＋ Adicionar zona</button>
-      <button id="btnExportar" type="button">Exportar JSON</button>
-      <button id="btnImportar" type="button">Importar JSON</button>
+      <button id="btnAdicionar" type="button" class="btn">＋ Adicionar zona</button>
+      <button id="btnExportar" type="button" class="btn">Exportar JSON</button>
+      <button id="btnImportar" type="button" class="btn">Importar JSON</button>
       <input type="file" id="fileImportar" accept="application/json,.json" hidden>
-      <div id="zonasLista" style="margin-top:10px;"></div>
+      <div id="zonasLista" class="zonas-lista"></div>
+      <div id="avisoDesenho" class="aviso" hidden>Modo desenho ativo — clique no mapa</div>
 
       <form id="formZona" hidden>
         <h2 id="formTitulo">Nova zona</h2>
-        <label>Rótulo <input type="text" id="fRotulo" placeholder="Ex.: Zona 20"></label>
-        <label>Valor <input type="text" id="fValor" placeholder="Ex.: R$ 2.500,00"></label>
-        <label>Ruas da zona (uma por linha) <textarea id="fRuas" rows="4" placeholder="Ex.: Rua José Vinagre&#10;Avenida Rei Pelé"></textarea></label>
-        <label>Cor <input type="color" id="fCor" value="#3388ff"></label>
-        <label class="chk"><input type="checkbox" id="fLegenda" checked> Mostrar na legenda</label>
-        <label class="chk"><input type="checkbox" id="fRotuloMapa" checked> Mostrar rótulo no mapa</label>
-        <label class="chk"><input type="checkbox" id="fSnap" checked> Snap ao vértice de outra zona (12 px de tela)</label>
-        <div id="desenhoHint">Desenhe uma ou mais áreas; cada área pode receber furos. Enter conclui, Esc cancela, Backspace desfaz o vértice.</div>
-        <button id="btnDesenhar" type="button">Desenhar polígono no mapa</button>
-        <button id="btnConcluirArea" type="button" disabled>Concluir área</button>
-        <button id="btnAddFuro" type="button" disabled>Adicionar furo à última área</button>
-        <button id="btnDesfazer" type="button">Desfazer vértice/área</button>
-        <button id="btnDesfazerEdicao" type="button" disabled>Desfazer edição (Ctrl+Z)</button>
-        <button id="btnRefazerEdicao" type="button" disabled>Refazer (Ctrl+Y)</button>
-        <button id="btnLimparDesenho" type="button">Limpar vértices atuais</button>
+        <label for="fRotulo">Rótulo</label>
+        <input type="text" id="fRotulo" placeholder="Ex.: Zona 20">
+        <label for="fValor">Valor</label>
+        <input type="text" id="fValor" placeholder="Ex.: R$ 2.500,00">
+        <label for="fRuas">Ruas da zona (uma por linha)</label>
+        <textarea id="fRuas" rows="4" placeholder="Ex.: Rua José Vinagre&#10;Avenida Rei Pelé"></textarea>
+        <label for="fCor">Cor</label>
+        <input type="color" id="fCor" value="#3388ff">
+        <label class="chk" for="fLegenda"><input type="checkbox" id="fLegenda" checked> Mostrar na legenda</label>
+        <label class="chk" for="fRotuloMapa"><input type="checkbox" id="fRotuloMapa" checked> Mostrar rótulo no mapa</label>
+        <label class="chk" for="fSnap"><input type="checkbox" id="fSnap" checked> Snap ao vértice de outra zona (12 px de tela)</label>
+        <div id="desenhoHint" class="desenho-hint">Desenhe uma ou mais áreas; cada área pode receber furos. Enter conclui, Esc cancela, Backspace desfaz o vértice.</div>
+        <div class="paletas">Paletas:
+          <button type="button" class="btn btn-secondary" data-cor="#1f5f8b">Azul</button>
+          <button type="button" class="btn btn-secondary" data-cor="#b42318">Vermelho</button>
+          <button type="button" class="btn btn-secondary" data-cor="#2e7d32">Verde</button>
+          <button type="button" class="btn btn-secondary" data-cor="#6b7280">Cinza</button>
+        </div>
+        <button id="btnDesenhar" type="button" class="btn btn-secondary">Desenhar polígono no mapa</button>
+        <button id="btnConcluirArea" type="button" disabled class="btn btn-secondary">Concluir área</button>
+        <button id="btnAddFuro" type="button" disabled class="btn btn-secondary">Adicionar furo à última área</button>
+        <button id="btnDesfazer" type="button" class="btn btn-secondary">Desfazer vértice/área</button>
+        <button id="btnDesfazerEdicao" type="button" disabled class="btn btn-secondary">Desfazer edição (Ctrl+Z)</button>
+        <button id="btnRefazerEdicao" type="button" disabled class="btn btn-secondary">Refazer (Ctrl+Y)</button>
+        <button id="btnLimparDesenho" type="button" class="btn btn-danger">Limpar vértices atuais</button>
         <br>
-        <button id="btnSalvarZona" type="button">Salvar zona</button>
-        <button id="btnCancelar" type="button">Cancelar</button>
+        <button id="btnSalvarZona" type="button" class="btn btn-primary">Salvar zona</button>
+        <button id="btnCancelar" type="button" class="btn btn-secondary">Cancelar</button>
       </form>
 
-      <div id="msg"></div>
-      <p style="font-size:13px;margin-top:10px;"><a href="index.html">← Ver mapa (index.html)</a></p>
-      <details id="ajuda" style="font-size:13px;margin-top:12px;">
-        <summary style="cursor:pointer;font-weight:bold;">Ajuda — atalhos e desenho</summary>
-        <ul style="margin:8px 0 0 18px;line-height:1.7;">
+      <div id="msg" class="msg"></div>
+      <p class="voltar"><a href="index.html">← Ver mapa (index.html)</a></p>
+      <details id="ajuda" class="ajuda">
+        <summary>Ajuda — atalhos e desenho</summary>
+        <ul>
           <li><b>Desenhar:</b> clique no mapa para marcar vértices; <b>Enter</b> conclui a área, <b>Esc</b> cancela o anel atual, <b>Backspace</b> desfaz o último vértice.</li>
           <li><b>Editar:</b> arraste vértices (brancos) ou o interior da área; clique no ponto médio de uma aresta para inserir vértice; <b>Alt+clique</b> (ou botão direito) apaga um vértice.</li>
           <li><b>Desfazer/refazer edição:</b> Ctrl+Z / Ctrl+Y (ou os botões).</li>
           <li><b>Furo:</b> conclua uma área e use “Adicionar furo à última área”.</li>
           <li><b>Snap:</b> com a caixa marcada, vértices novos/arrastados grudam no vértice de outra zona a até 12 px de tela.</li>
-          <li><b>Backup:</b> “Exportar JSON” baixa todas as zonas; “Importar JSON” valida o arquivo e substitui as zonas atuais.</li>
+          <li><b>Backup:</b> “Exportar JSON” baixa todas as zonas (exporte um backup antes de importar/substituir em lote); “Importar JSON” valida o arquivo e substitui as zonas atuais.</li>
         </ul>
       </details>
     </section>
@@ -230,15 +277,29 @@
       var el = document.getElementById('statusBackend');
       if (!el) return;
       el.textContent = backend
-        ? 'Servidor: conectado — dados via API (data/zonas.json)'
-        : 'Modo local — servidor não detectado (localStorage)';
+        ? 'Conectado ao servidor'
+        : 'Modo local (localStorage)';
+      el.className = 'badge ' + (backend ? 'badge-conectado' : 'badge-local');
     }
+    // Autenticacao: se a pagina foi aberta com credenciais basic (browser),
+    // envia o header nas chamadas de API.
+    function cabecalhoAuth() {
+      try {
+        var t = sessionStorage.getItem('pgvAuth');
+        if (t) return { 'Authorization': t };
+      } catch (e) { }
+      return {};
+    }
+
     async function carregarInicial() {
       if (location.protocol === 'http:' || location.protocol === 'https:') {
         try {
-          var r = await fetch('/api/zonas');
+          var r = await fetch('/api/zonas', { headers: cabecalhoAuth() });
           if (r.ok) { backend = true; atualizarStatus(); return (await r.json()).map(normalizarZona); }
-        } catch (e) { /* cai para o modo local */ }
+        } catch (e) {
+          // cai para o modo local, mas o erro deve ficar visivel
+          mensagem('Falha ao carregar dados do servidor (offline?). Modo local ativado.', 'erro');
+        }
       }
       backend = false;
       atualizarStatus();
@@ -260,7 +321,7 @@
     var boundsGeo = L.latLngBounds([[0, 0], [4493, 0], [4493, 3179], [0, 3179]].map(oldParaLonLat));
     var map;
     var camada02Layer = null;
-    var camada02Opacidade = 0.9;
+    var camada02Opacidade = 0.75; // Camada 02 como referencia: opacidade padrao um pouco menor
     function estiloCamada02(f) {
       if (f.properties.tipo === 'linha') return { color: f.properties.cor, weight: 2, opacity: camada02Opacidade };
       if (f.properties.tipo === 'circulo') return { color: '#cc0000', weight: 1.5, fill: false, opacity: camada02Opacidade };
@@ -406,8 +467,12 @@
         var areaTxt = fmtArea(z.geometria);
         (z.geometria || []).forEach(function (a) {
           if (!a.externo || a.externo.length < 3) return;
-          var poly = L.polygon(aneisLeaflet(a),
-            { color: '#000000', weight: 3, fillColor: z.cor, fillOpacity: 0.5 });
+          // estilo base (6.4): contorno #1f2937, weight 2, fillOpacity ~0.35
+          var estiloBase = { color: '#1f2937', weight: 2, fillColor: z.cor, fillOpacity: 0.35 };
+          // zona em edicao: destaque (contorno mais forte / tracejado)
+          var estilo = estiloBase;
+          if (z.id === editandoId) estilo = Object.assign({}, estiloBase, { color: '#1f5f8b', weight: 3, dashArray: '6 4' });
+          var poly = L.polygon(aneisLeaflet(a), estilo);
           if (z.rotuloMapa) {
             poly.bindPopup(esc(z.rotulo) + ' - Valor: ' + esc(z.valor) + (areaTxt ? ' • Área: ' + areaTxt : '')
               + ((z.ruas && z.ruas.length) ? '<br><b>Ruas:</b> ' + z.ruas.map(esc).join(', ') : ''));
@@ -426,7 +491,7 @@
       });
       var itens = zonas.filter(function (z) { return z.legenda; }).map(function (z) {
         var a = fmtArea(z.geometria);
-        return '<div><i style="background:' + esc(z.cor) + '"></i>' + esc(z.rotulo) + ' - ' + esc(z.valor) + (a ? ' • ' + a : '') + '</div>';
+        return '<div><i style="--swatch:' + esc(z.cor) + '"></i>' + esc(z.rotulo) + ' - ' + esc(z.valor) + (a ? ' • ' + a : '') + '</div>';
       });
       legendDiv.innerHTML = '<h4>Zonas</h4>' + (itens.length ? itens.join('') : '<div>(nenhuma zona na legenda)</div>');
     }
@@ -437,6 +502,9 @@
       document.getElementById('btnConcluirArea').disabled = !(modoDesenho && pontosDesenho.length >= 3);
       document.getElementById('btnAddFuro').disabled = modoDesenho || !areasDesenho.length;
       document.getElementById('map').classList.toggle('desenhando', modoDesenho);
+      // aviso destacado do modo desenho (6.3)
+      var aviso = document.getElementById('avisoDesenho');
+      if (aviso) aviso.hidden = !modoDesenho;
     }
 
     // Historico de edicao (Fase 2): snapshots de areasDesenho antes de cada alteracao.
@@ -465,7 +533,7 @@
     }
     function excluirVertice(ai, holeIdx, vi) {
       var anel = anelDe(areasDesenho[ai], holeIdx);
-      if (!anel || anel.length <= 3) { mensagem('Um anel precisa de pelo menos 3 vértices.'); return; }
+      if (!anel || anel.length <= 3) { mensagem('Um anel precisa de pelo menos 3 vértices.', 'erro'); return; }
       pushHistorico();
       anel.splice(vi, 1);
       renderDesenhoTemp();
@@ -477,7 +545,7 @@
       var cor = document.getElementById('fCor').value;
       areasDesenho.forEach(function (a, ai) {
         var poly = L.polygon(aneisLeaflet(a),
-          { color: '#000000', weight: 2, fillColor: cor, fillOpacity: 0.35, draggable: !modoDesenho });
+          { color: '#1f2937', weight: 2, fillColor: cor, fillOpacity: 0.35, draggable: !modoDesenho });
         if (!modoDesenho) {
           poly.on('dragstart', function () { pushHistorico(); });
           poly.on('dragend', function () {
@@ -528,7 +596,7 @@
       });
       if (pontosDesenho.length >= 2) {
         var ll = pontosDesenho.map(function (q) { return px(q[0], q[1]); });
-        var est = { color: '#000000', weight: 3, dashArray: '6 4', fillColor: cor, fillOpacity: 0.2 };
+        var est = { color: '#1f2937', weight: 3, dashArray: '6 4', fillColor: cor, fillOpacity: 0.2 };
         if (pontosDesenho.length >= 3) L.polygon(ll, est).addTo(camadaDesenho);
         else L.polyline(ll, est).addTo(camadaDesenho);
       }
@@ -574,16 +642,16 @@
       renderDesenhoTemp();
     }
     function concluirArea() {
-      if (pontosDesenho.length < 3) { mensagem('A área precisa de pelo menos 3 vértices.'); return; }
+      if (pontosDesenho.length < 3) { mensagem('A área precisa de pelo menos 3 vértices.', 'erro'); return; }
       var teste = JSON.parse(JSON.stringify(areasDesenho));
       if (destinoFuro) {
-        if (!teste.length) { mensagem('Desenhe e conclua uma área antes do furo.'); return; }
+        if (!teste.length) { mensagem('Desenhe e conclua uma área antes do furo.', 'erro'); return; }
         teste[teste.length - 1].buracos.push(clonarPts(pontosDesenho));
       } else {
         teste.push({ externo: clonarPts(pontosDesenho), buracos: [] });
       }
       var vg = window.ValidacaoGeometria.validarGeometria(teste);
-      if (!vg.ok) { mensagem('Geometria inválida: ' + vg.erro); return; }
+      if (!vg.ok) { mensagem('Geometria inválida: ' + vg.erro, 'erro'); return; }
       areasDesenho = vg.geometria;
       pontosDesenho = [];
       destinoFuro = false;
@@ -627,8 +695,8 @@
     });
     document.getElementById('btnConcluirArea').addEventListener('click', concluirArea);
     document.getElementById('btnAddFuro').addEventListener('click', function () {
-      if (modoDesenho) { mensagem('Conclua ou cancele o desenho atual antes do furo.'); return; }
-      if (!areasDesenho.length) { mensagem('Desenhe e conclua uma área antes de adicionar o furo.'); return; }
+      if (modoDesenho) { mensagem('Conclua ou cancele o desenho atual antes do furo.', 'erro'); return; }
+      if (!areasDesenho.length) { mensagem('Desenhe e conclua uma área antes de adicionar o furo.', 'erro'); return; }
       iniciarDesenho(true);
     });
     document.getElementById('btnDesfazer').addEventListener('click', desfazerUm);
@@ -639,27 +707,42 @@
       renderDesenhoTemp();
     });
     document.getElementById('fCor').addEventListener('input', function () { renderDesenhoTemp(); });
+    // paletas de cores (6.4): definem o seletor de cor
+    var botoesPaletas = document.querySelectorAll('.paletas button[data-cor]');
+    for (var i = 0; i < botoesPaletas.length; i++) {
+      botoesPaletas[i].addEventListener('click', function () {
+        var inp = document.getElementById('fCor');
+        inp.value = this.getAttribute('data-cor');
+        inp.dispatchEvent(new Event('input'));
+      });
+    }
 
     // ---------- lista / CRUD ----------
     function renderLista() {
       var div = document.getElementById('zonasLista');
       if (!zonas.length) {
-        div.innerHTML = '<p style="font-size:13px;color:#555;">Nenhuma zona cadastrada.</p>';
+        div.innerHTML = '<p class="vazio">Nenhuma zona cadastrada.</p>';
         return;
       }
       div.innerHTML = zonas.map(function (z) {
         var a = fmtArea(z.geometria);
-        return '<div class="zona-item">'
-          + '<span class="swatch" style="background:' + esc(z.cor) + '"></span>'
+        var cls = (z.id === editandoId) ? 'zona-item editando' : 'zona-item';
+        return '<div class="' + cls + '">'
+          + '<span class="swatch" style="--swatch:' + esc(z.cor) + '"></span>'
           + '<span class="info"><b>' + esc(z.rotulo) + '</b>' + esc(z.valor) + (a ? ' • ' + a : '')
           + ((z.ruas && z.ruas.length) ? ' • ' + z.ruas.length + ' rua(s)' : '') + '</span>'
-          + '<button type="button" data-acao="editar" data-id="' + esc(z.id) + '">Editar</button>'
-          + '<button type="button" data-acao="excluir" data-id="' + esc(z.id) + '">Excluir</button>'
+          + '<button type="button" class="btn btn-secondary" data-acao="editar" data-id="' + esc(z.id) + '">Editar</button>'
+          + '<button type="button" class="btn btn-danger" data-acao="excluir" data-id="' + esc(z.id) + '">Excluir</button>'
           + '</div>';
       }).join('');
     }
 
-    function mensagem(txt) { document.getElementById('msg').textContent = txt; }
+    function mensagem(txt, tipo) {
+      var el = document.getElementById('msg');
+      el.textContent = txt;
+      if (!txt) { el.className = 'msg'; return; }
+      el.className = 'msg ' + (tipo === 'erro' ? 'msg-erro' : 'msg-ok');
+    }
 
     function cancelarEdicao() {
       editandoId = null;
@@ -707,13 +790,17 @@
         if (!confirm('Excluir a zona "' + z.rotulo + '"?')) return;
         try {
           if (backend) {
-            var r = await fetch('/api/zonas/' + encodeURIComponent(z.id), { method: 'DELETE' });
-            if (!r.ok) throw new Error('falha no servidor');
+            var r = await fetch('/api/zonas/' + encodeURIComponent(z.id), { method: 'DELETE', headers: cabecalhoAuth() });
+            if (!r.ok) throw new Error('falha no servidor (' + r.status + ')');
           }
           zonas = zonas.filter(function (x) { return x.id !== z.id; });
         } catch (err) {
           backend = false; atualizarStatus();
-          zonas = zonas.filter(function (x) { return x.id !== z.id; });
+          // falha da API: a zona permanece e o erro e exibido de forma clara
+          mensagem('Falha ao excluir no servidor. A zona permanece.', 'erro');
+          renderLista();
+          atualizarPreview();
+          return;
         }
         if (editandoId === z.id) cancelarEdicao();
         salvarCacheLocal();
@@ -730,8 +817,8 @@
 
     document.getElementById('btnSalvarZona').addEventListener('click', async function () {
       var rotulo = document.getElementById('fRotulo').value.trim();
-      if (!rotulo) { mensagem('Informe o rótulo da zona.'); return; }
-      if (pontosDesenho.length) { mensagem('Conclua (Enter) ou limpe o desenho atual antes de salvar.'); return; }
+      if (!rotulo) { mensagem('Informe o rótulo da zona.', 'erro'); return; }
+      if (pontosDesenho.length) { mensagem('Conclua (Enter) ou limpe o desenho atual antes de salvar.', 'erro'); return; }
       var dados = {
         rotulo: rotulo,
         valor: document.getElementById('fValor').value.trim(),
@@ -742,16 +829,18 @@
         geometria: JSON.parse(JSON.stringify(areasDesenho))
       };
       var vgSalvar = window.ValidacaoGeometria.validarGeometria(dados.geometria);
-      if (!vgSalvar.ok) { mensagem('Geometria inválida: ' + vgSalvar.erro); return; }
+      if (!vgSalvar.ok) { mensagem('Geometria inválida: ' + vgSalvar.erro, 'erro'); return; }
       dados.geometria = vgSalvar.geometria;
       areasDesenho = vgSalvar.geometria;
       var idEdit = editandoId;
+      var falhouSalvar = false;
+      var erroSalvar = '';
       try {
         if (backend) {
           var url = idEdit ? '/api/zonas/' + encodeURIComponent(idEdit) : '/api/zonas';
           var r = await fetch(url, {
             method: idEdit ? 'PUT' : 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: Object.assign({ 'Content-Type': 'application/json' }, cabecalhoAuth()),
             body: JSON.stringify(dados)
           });
           if (!r.ok) throw new Error('falha no servidor (' + r.status + ')');
@@ -760,6 +849,12 @@
           else zonas.push(salvo);
         } else { throw new Error('modo local'); }
       } catch (err) {
+        var msg = (err && err.message) ? err.message : 'erro';
+        if (msg !== 'modo local') {
+          // falha real da API: sinaliza para exibir mensagem de erro (mensagem visivel)
+          falhouSalvar = true;
+          erroSalvar = msg;
+        }
         backend = false; atualizarStatus();
         if (idEdit) {
           dados.id = idEdit;
@@ -773,7 +868,8 @@
       cancelarEdicao();
       renderLista();
       atualizarPreview();
-      mensagem(backend ? 'Zona salva no servidor.' : 'Zona salva neste navegador.');
+      if (falhouSalvar) mensagem('Falha ao salvar no servidor (' + erroSalvar + '). Zona salva neste navegador.', 'erro');
+      else mensagem(backend ? 'Zona salva no servidor.' : 'Zona salva neste navegador.');
     });
 
     // ---------- exportar / importar JSON (backup) ----------
@@ -793,29 +889,29 @@
     async function importarArquivo(file) {
       if (!file) return;
       var texto;
-      try { texto = await file.text(); } catch (e) { mensagem('Não foi possível ler o arquivo.'); return; }
+      try { texto = await file.text(); } catch (e) { mensagem('Não foi possível ler o arquivo.', 'erro'); return; }
       var dados;
-      try { dados = JSON.parse(texto); } catch (e) { mensagem('Arquivo inválido: JSON inválido.'); return; }
+      try { dados = JSON.parse(texto); } catch (e) { mensagem('Arquivo inválido: JSON inválido.', 'erro'); return; }
       var lista = Array.isArray(dados) ? dados : (dados && Array.isArray(dados.zonas) ? dados.zonas : null);
-      if (!lista) { mensagem('Arquivo inválido: esperado um array de zonas ou {zonas:[...]}.'); return; }
+      if (!lista) { mensagem('Arquivo inválido: esperado um array de zonas ou {zonas:[...]}.', 'erro'); return; }
       var normalizadas = [];
       var vistos = {};
       for (var i = 0; i < lista.length; i++) {
         var nz = normalizarZona(lista[i] || {});
-        if (!nz.rotulo.trim()) { mensagem('Importação cancelada: zona ' + (i + 1) + ' sem rótulo.'); return; }
+        if (!nz.rotulo.trim()) { mensagem('Importação cancelada: zona ' + (i + 1) + ' sem rótulo.', 'erro'); return; }
         var vg = window.ValidacaoGeometria.validarGeometria(nz.geometria);
-        if (!vg.ok) { mensagem('Importação cancelada: zona ' + (i + 1) + ' — ' + vg.erro); return; }
-        if (vistos[nz.id]) { mensagem('Importação cancelada: zona ' + (i + 1) + ' com id duplicado.'); return; }
+        if (!vg.ok) { mensagem('Importação cancelada: zona ' + (i + 1) + ' — ' + vg.erro, 'erro'); return; }
+        if (vistos[nz.id]) { mensagem('Importação cancelada: zona ' + (i + 1) + ' com id duplicado.', 'erro'); return; }
         vistos[nz.id] = true;
         nz.geometria = vg.geometria;
         normalizadas.push(nz);
       }
-      if (!confirm('Importar ' + normalizadas.length + ' zona(s) substituindo as atuais (' + zonas.length + ')?')) return;
+      if (!confirm('Importar ' + normalizadas.length + ' zona(s) substituindo as atuais (' + zonas.length + ')? Exporte um backup antes (Exportar JSON).')) return;
       try {
         if (!backend) throw new Error('modo local');
         var r = await fetch('/api/zonas/importar', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: Object.assign({ 'Content-Type': 'application/json' }, cabecalhoAuth()),
           body: JSON.stringify({ zonas: normalizadas })
         });
         if (!r.ok) {

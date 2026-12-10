@@ -15,7 +15,22 @@ Mapa da planta genérica de valores com polígonos de zonas desenhados sobre a i
 node server.js
 ```
 
-Depois abra http://localhost:3000 — o mapa público é `/` (ou `/index.html`) e a administração é `/admin.html`.
+Ao abrir a raiz (`http://localhost:3000/`), aparece a **tela de login** (`tela_login.html`). A pessoa pode:
+
+- clicar em **“Visualizar Mapa”** para ir direto ao mapa (`/index.html`), sem login;
+- preencher o formulário com usuário/senha (`SEFIN`/`admin`) para acessar o admin. Em caso de sucesso, é redirecionada para `/admin.html`; sem login, `/admin.html` redireciona de volta para a tela de login.
+
+O servidor só escuta em `127.0.0.1` por padrão; para outro host use `HOST` (ex.: `HOST=0.0.0.0 node server.js`). A porta padrão é 3000 (`PORT`). Autenticação básica (usuário/senha) é exigida para as escritas da API (`POST/PUT/DELETE /api/zonas*`): use `AUTH_USER`/`AUTH_PASS` (padrão `SEFIN`/`admin`). A validação do formulário da tela de login é feita em `POST /api/auth`.
+
+Variáveis de ambiente reconhecidas:
+
+| Variável | Default | Descrição |
+|---|---|---|
+| `PORT` | `3000` | Porta do servidor |
+| `HOST` | `127.0.0.1` | Interface de escuta |
+| `AUTH_USER` / `AUTH_PASS` | `SEFIN` / `admin` | Credenciais Basic para as escritas da API e do formulário da tela de login |
+| `DATA_FILE` | `data/zonas.json` | Caminho do arquivo de dados (permite apontar para outro arquivo em testes) |
+| `BACKUP_LIMIT` | `5` | Número de backups mantidos em `data/backups/` |
 
 Sem o servidor (abrindo os `.html` direto do disco), tudo funciona em modo local, guardando os dados no `localStorage` do navegador.
 
@@ -25,9 +40,11 @@ Sem o servidor (abrindo os `.html` direto do disco), tudo funciona em modo local
 |---|---|
 | `index.html` | Mapa público (sem legenda e sem rótulos). Desenha as zonas salvas. |
 | `admin.html` | Administração: CRUD de zonas, desenho/edição de polígonos, legenda e rótulos (só aqui), exportar/importar JSON. |
+| `tela_login.html` | Tela de login (acesso ao admin). O botão “Visualizar Mapa” leva ao mapa sem login. |
 | `server.js` | Servidor Node (sem dependências): serve os arquivos e a API REST. |
 | `validacao.js` | Validação geométrica pura, compartilhada entre admin e servidor. |
 | `validacao.test.js` | Testes da validação (`node validacao.test.js`). |
+| `server.test.js` | Testes da API REST (`node server.test.js`). |
 | `imagem.png` | Fundo antigo do mapa (4493×3179 px) — fallback quando os tiles não carregam. |
 | `imagem.pdf` | Página vetorial do mapa (fonte dos tiles; não é carregada pelo sistema). |
 | `gerar_tiles.py` | Gera a pirâmide de tiles a partir de `imagem.pdf` (PyMuPDF + Pillow). |
@@ -117,16 +134,28 @@ Camada 02 0,56 MB, ruas OSM 0,42 MB sob demanda, tiles próprios imutáveis).
 O modo pixel foi **mantido explicitamente** como fallback (`?pixel=1`) e o
 derivado `geojosn-simplificado.geojson` (72,8 MB) foi removido.
 
+## Fonte da verdade, dados e backups
+
+- `transformacao.json` / `refino_transformacao.json` são artefatos críticos de alinhamento (matriz pixel↔EPSG:3857 usada pelo front).
+- `geojosn.geojson` e `imagem_modificado.tif` são insumos de geração/reprocessamento (não são usados em runtime).
+- Arquivos regeneráveis: `imagem.pdf` (→ `imagem.png`, `geojosn.geojson`, `imagem_modificado.tif`, `transformacao.json`), `transformacao.json`/`refino_transformacao.json` (→ `validar_transformacao.py`, `testar_refino.py`), `camada02.geojson`/`camada02-amostra.geojson` (→ `extrair_camada02.py`), `ruas-osm.geojson` (→ `extrair_ruas_osm.py`).
+
+O banco `data/zonas.json` é versionado (política atual). Antes de cada salvamento, o servidor grava uma cópia timestampada em `data/backups/` (`zonas-YYYYMMDD-HHMMSS.json`) e mantém as `BACKUP_LIMIT` (padrão 5) mais recentes. Se o arquivo de dados estiver inválido, o servidor registra o erro no log, preserva uma cópia em `data/` (`zonas.invalid-<timestamp>.json`) e carrega como lista vazia. Escritas na API são serializadas por uma fila em memória (evita *last-write-wins*).
+
 ## API REST
 
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/api/zonas` | Lista todas as zonas |
 | GET | `/api/zonas/:id` | Uma zona |
-| POST | `/api/zonas` | Cria zona (valida geometria) |
-| PUT | `/api/zonas/:id` | Atualiza zona |
-| DELETE | `/api/zonas/:id` | Exclui zona |
-| POST | `/api/zonas/importar` | Substitui tudo por `{zonas:[...]}` validado (backup) |
+| GET | `/api/health` | Status, contagem de zonas e versão |
+| POST | `/api/auth` | Valida usuário/senha da tela de login (SEFIN/admin) e libera o acesso ao admin |
+| POST | `/api/zonas` | Cria zona (valida geometria) — exige autenticação |
+| PUT | `/api/zonas/:id` | Atualiza zona — exige autenticação |
+| DELETE | `/api/zonas/:id` | Exclui zona — exige autenticação |
+| POST | `/api/zonas/importar` | Substitui tudo por `{zonas:[...]}` validado (backup) — exige autenticação |
+
+As rotas de escrita exigem autenticação básica (header `Authorization: Basic ...`). `/admin.html` é acessível apenas após o login via `POST /api/auth`; sem login, a requisição redireciona para a tela de login (`/`). GET e arquivos estáticos públicos (`index.html`, `tela_login.html`, `Logo-Horizontal.png`, `imagem.png`, `validacao.js`, GeoJSONs públicos, `transformacao.json`, `refino_transformacao.json` e `tiles/`) não exigem autenticação; demais arquivos são bloqueados (whitelist).
 
 ## Formato de uma zona
 
@@ -145,7 +174,7 @@ derivado `geojosn-simplificado.geojson` (72,8 MB) foi removido.
 }
 ```
 
-Coordenadas em **pixels da imagem** (origem no canto superior esquerdo), uma lista de áreas por zona (áreas separadas e furos são suportados). A área é calculada em **px²** (shoelace) — não há escala real do terreno.
+Coordenadas em **pixels da imagem** (origem no canto superior esquerdo), uma lista de áreas por zona (áreas separadas e furos são suportados). A área é calculada em **px²** (shoelace) — não há escala real do terreno. Cada zona também carrega `atualizadoEm` (carimbo de atualização).
 
 ## Desenho e edição (admin)
 
@@ -158,8 +187,10 @@ Coordenadas em **pixels da imagem** (origem no canto superior esquerdo), uma lis
 ## Testes
 
 ```bash
-node validacao.test.js   # validacao geometrica
+npm test   # validacao.test.js + server.test.js
 ```
+
+O `server.test.js` exercita a API REST (health, autenticação, criação, importação em lote, IDs duplicados, geometria inválida, métodos não permitidos e whitelist de arquivos estáticos) usando um arquivo de dados temporário.
 
 ## Observações
 

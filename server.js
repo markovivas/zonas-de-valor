@@ -1,33 +1,130 @@
 // Servidor do Sistema de Zonas (PGV): serve index.html/admin.html/imagem.png
 // e a API REST de zonas, persistindo em data/zonas.json (sem dependencias).
-// Uso: node server.js  ->  http://localhost:3000
+// Autenticacao: Basic (AUTH_USER/AUTH_PASS) nas escritas da API;
+// /admin.html liberado apos POST /api/auth (tela de login).
+// Uso: node server.js  ->  http://localhost:PORT (default: HOST=127.0.0.1)
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const VG = require('./validacao.js');
+const { version } = require('./package.json');
 
+// ---------- configuracao (variaveis de ambiente) ----------
 const PORT = process.env.PORT || 3000;
-const ROOT = __dirname;
-const DATA_DIR = path.join(ROOT, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'zonas.json');
+const HOST = process.env.HOST || '127.0.0.1';
+const AUTH_USER = process.env.AUTH_USER || 'SEFIN';
+const AUTH_PASS = process.env.AUTH_PASS || 'admin';
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'zonas.json');
+const DATA_DIR = path.dirname(DATA_FILE);
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const NUM_BACKUP = parseInt(process.env.BACKUP_LIMIT || '5', 10);
 const IMG_W = 4493, IMG_H = 3179;
+const TAMANHO_STREAM = 256 * 1024; // acima disso, servir via stream
+
+// ---------- arquivos estaticos permitidos (whitelist) ----------
+const ARQUIVOS_PUBLICOS = new Set([
+  'index.html', 'admin.html', 'tela_login.html', 'Logo-Horizontal.png', 'imagem.png', 'validacao.js',
+  'camada02.geojson', 'camada02-amostra.geojson', 'ruas-osm.geojson',
+  'transformacao.json', 'refino_transformacao.json'
+]);
+const DIRETORIOS_PUBLICOS = ['tiles'];
+const TIPOS = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.pdf': 'application/pdf', '.json': 'application/json; charset=utf-8',
+  '.geojson': 'application/geo+json; charset=utf-8'
+};
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, '[]', 'utf8');
 
+// ---------- autenticacao ----------
+let quemAuditoria = 'anonimo';
+// acesso ao admin via tela de login (POST /api/auth)
+let autenticado = false;
+function autorizar(req) {
+  const h = req.headers['authorization'] || '';
+  if (h.startsWith('Basic ')) {
+    let buf;
+    try { buf = Buffer.from(h.slice(6), 'base64').toString('utf8'); } catch (e) { return { ok: false }; }
+    const i = buf.indexOf(':');
+    if (i < 0) return { ok: false };
+    const u = buf.slice(0, i), p = buf.slice(i + 1);
+    if (u === AUTH_USER && p === AUTH_PASS) { quemAuditoria = u; return { ok: true, quem: u }; }
+  }
+  return { ok: false };
+}
+
+// ---------- dados ----------
+function DataHora() { return new Date().toISOString().replace(/[:.]/g, '-'); }
+let dadosInvalidos = false;
+
 function carregar() {
   try {
     const arr = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) { return []; }
+    if (!Array.isArray(arr)) throw new Error('formato inesperado (esperado array)');
+    return arr;
+  } catch (e) {
+    // arquivo invalido: registrar erro no log e preservar copia antes de ignorar
+    dadosInvalidos = true;
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const nome = 'zonas.invalid-' + DataHora() + '.json';
+      fs.copyFileSync(DATA_FILE, path.join(DATA_DIR, nome));
+      console.error('carregar: dados invalidos (' + e.message + '); copia salva em ' + path.join(DATA_DIR, nome));
+    } catch (e2) {
+      console.error('carregar: falha ao preservar copia invalida: ' + e2.message);
+    }
+    return [];
+  }
+}
+
+// copia timestampada antes de salvar; mantem as N mais recentes
+function criarBackup() {
+  try {
+    if (!fs.existsSync(DATA_FILE)) return;
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    fs.copyFileSync(DATA_FILE, path.join(BACKUP_DIR, 'zonas-' + DataHora() + '.json'));
+  } catch (e) { console.error('backup: falha ao criar backup: ' + e.message); }
+}
+function conservarBackups() {
+  try {
+    if (!fs.existsSync(BACKUP_DIR)) return;
+    const arquivos = fs.readdirSync(BACKUP_DIR).filter(f => /^zonas-.*\.json$/.test(f)).sort();
+    while (arquivos.length > NUM_BACKUP) fs.unlinkSync(path.join(BACKUP_DIR, arquivos.shift()));
+  } catch (e) { console.error('backup: falha ao conservar backups: ' + e.message); }
 }
 function salvar(zonas) {
+  criarBackup();
   const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(zonas, null, 2), 'utf8');
-  fs.renameSync(tmp, DATA_FILE);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(zonas, null, 2), 'utf8');
+    fs.renameSync(tmp, DATA_FILE);
+    conservarBackups();
+  } catch (e) {
+    console.error('salvar: falha ao gravar dados: ' + e.message);
+    throw e;
+  }
 }
+
+// fila simples em memoria para serializar escritas (evita last-write-wins)
+let fila = Promise.resolve();
+function comLock(fn) {
+  const run = fila.then(fn);
+  fila = run.catch(() => {});
+  return run;
+}
+
 let zonas = carregar();
+
+// ---------- auditoria ----------
+const auditoria = [];
+function registrarAuditoria(acao, detalhe) {
+  const entrada = { quando: new Date().toISOString(), quem: quemAuditoria, acao: acao, detalhe: detalhe };
+  auditoria.push(entrada);
+  console.log('[auditoria] ' + entrada.quando + ' | ' + entrada.quem + ' | ' + entrada.acao + ' | ' + entrada.detalhe);
+}
 
 // ---------- validacao ----------
 function anelValido(anel) {
@@ -66,17 +163,12 @@ function normalizar(corpo, id) {
           externo: a.externo.map(p => [Number(p[0]), Number(p[1])]),
           buracos: (a.buracos || []).map(b => b.map(p => [Number(p[0]), Number(p[1])]))
         }))
-      : []
+      : [],
+    atualizadoEm: new Date().toISOString()
   };
 }
 
 // ---------- HTTP ----------
-const TIPOS = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
-  '.pdf': 'application/pdf', '.json': 'application/json; charset=utf-8',
-  '.geojson': 'application/geo+json; charset=utf-8'
-};
 function enviarJson(res, status, obj) {
   const corpo = JSON.stringify(obj);
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -91,95 +183,200 @@ function lerCorpo(req) {
   });
 }
 
-const servidor = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  const p = url.pathname;
-
-  // API REST
-  if (p === '/api/zonas' || p.startsWith('/api/zonas/')) {
-    try {
-      if (req.method === 'GET' && p === '/api/zonas') return enviarJson(res, 200, zonas);
-      // Importacao em lote (backup): substitui todas as zonas, validando tudo antes.
-      if (req.method === 'POST' && p === '/api/zonas/importar') {
-        const corpo = await lerCorpo(req);
-        if (!corpo || !Array.isArray(corpo.zonas)) return enviarJson(res, 400, { erro: 'envie {zonas:[...]}' });
-        const vistos = new Set();
-        const novas = [];
-        for (let i = 0; i < corpo.zonas.length; i++) {
-          const zc = corpo.zonas[i];
-          const ez = validar(zc);
-          if (ez) return enviarJson(res, 400, { erro: 'zona ' + (i + 1) + ': ' + ez });
-          const vg = VG.validarGeometria(zc.geometria || []);
-          if (!vg.ok) return enviarJson(res, 400, { erro: 'zona ' + (i + 1) + ': geometria invalida: ' + vg.erro });
-          zc.geometria = vg.geometria;
-          const idNovo = (zc.id && typeof zc.id === 'string') ? zc.id : crypto.randomUUID();
-          if (vistos.has(idNovo)) return enviarJson(res, 400, { erro: 'zona ' + (i + 1) + ': id duplicado' });
-          vistos.add(idNovo);
-          novas.push(normalizar(zc, idNovo));
-        }
-        zonas = novas; salvar(zonas);
-        return enviarJson(res, 200, zonas);
-      }
-      const m = p.match(/^\/api\/zonas\/([^/]+)$/);
-      const id = m && decodeURIComponent(m[1]);
-      if (req.method === 'GET' && id) {
-        const z = zonas.find(x => x.id === id);
-        return z ? enviarJson(res, 200, z) : enviarJson(res, 404, { erro: 'zona nao encontrada' });
-      }
-      if (req.method === 'POST' && p === '/api/zonas') {
-        const corpo = await lerCorpo(req);
-        const erro = validar(corpo);
-        if (erro) return enviarJson(res, 400, { erro });
-        const vg = VG.validarGeometria(corpo.geometria || []);
-        if (!vg.ok) return enviarJson(res, 400, { erro: 'geometria invalida: ' + vg.erro });
-        corpo.geometria = vg.geometria;
-        const z = normalizar(corpo, crypto.randomUUID());
-        zonas.push(z); salvar(zonas);
-        return enviarJson(res, 201, z);
-      }
-      if (req.method === 'PUT' && id) {
-        const i = zonas.findIndex(x => x.id === id);
-        if (i < 0) return enviarJson(res, 404, { erro: 'zona nao encontrada' });
-        const corpo = await lerCorpo(req);
-        const erro = validar(corpo);
-        if (erro) return enviarJson(res, 400, { erro });
-        const vg = VG.validarGeometria(corpo.geometria || []);
-        if (!vg.ok) return enviarJson(res, 400, { erro: 'geometria invalida: ' + vg.erro });
-        corpo.geometria = vg.geometria;
-        zonas[i] = normalizar(corpo, id); salvar(zonas);
-        return enviarJson(res, 200, zonas[i]);
-      }
-      if (req.method === 'DELETE' && id) {
-        const i = zonas.findIndex(x => x.id === id);
-        if (i < 0) return enviarJson(res, 404, { erro: 'zona nao encontrada' });
-        zonas.splice(i, 1); salvar(zonas);
-        return enviarJson(res, 200, { ok: true });
-      }
-      return enviarJson(res, 405, { erro: 'metodo nao permitido' });
-    } catch (e) {
-      return enviarJson(res, 400, { erro: 'requisicao invalida: ' + e.message });
-    }
+// ---------- manipuladores da API (escritas, enfileiradas) ----------
+async function criarZona(req, res) {
+  try {
+    const corpo = await lerCorpo(req);
+    const erro = validar(corpo);
+    if (erro) { console.warn('validacao rejeitada: ' + erro); return enviarJson(res, 400, { erro }); }
+    const vg = VG.validarGeometria(corpo.geometria || []);
+    if (!vg.ok) { console.warn('validacao rejeitada: geometria invalida: ' + vg.erro); return enviarJson(res, 400, { erro: 'geometria invalida: ' + vg.erro }); }
+    const z = normalizar(corpo, crypto.randomUUID());
+    zonas.push(z); salvar(zonas);
+    registrarAuditoria('criar', z.id);
+    return enviarJson(res, 201, z);
+  } catch (e) {
+    return enviarJson(res, 400, { erro: 'requisicao invalida: ' + e.message });
   }
+}
+async function atualizarZona(req, res, id) {
+  try {
+    const i = zonas.findIndex(x => x.id === id);
+    if (i < 0) return enviarJson(res, 404, { erro: 'zona nao encontrada' });
+    const corpo = await lerCorpo(req);
+    const erro = validar(corpo);
+    if (erro) { console.warn('validacao rejeitada: ' + erro); return enviarJson(res, 400, { erro }); }
+    const vg = VG.validarGeometria(corpo.geometria || []);
+    if (!vg.ok) { console.warn('validacao rejeitada: geometria invalida: ' + vg.erro); return enviarJson(res, 400, { erro: 'geometria invalida: ' + vg.erro }); }
+    corpo.geometria = vg.geometria;
+    zonas[i] = normalizar(corpo, id);
+    salvar(zonas);
+    registrarAuditoria('atualizar', id);
+    return enviarJson(res, 200, zonas[i]);
+  } catch (e) {
+    return enviarJson(res, 400, { erro: 'requisicao invalida: ' + e.message });
+  }
+}
+async function excluirZona(req, res, id) {
+  try {
+    const i = zonas.findIndex(x => x.id === id);
+    if (i < 0) return enviarJson(res, 404, { erro: 'zona nao encontrada' });
+    const z = zonas[i];
+    zonas.splice(i, 1);
+    salvar(zonas);
+    registrarAuditoria('excluir', id);
+    return enviarJson(res, 200, { ok: true });
+  } catch (e) {
+    return enviarJson(res, 400, { erro: 'requisicao invalida: ' + e.message });
+  }
+}
+async function importarZonas(req, res) {
+  try {
+    const corpo = await lerCorpo(req);
+    if (!corpo || !Array.isArray(corpo.zonas)) return enviarJson(res, 400, { erro: 'envie {zonas:[...]}' });
+    const vistos = new Set();
+    const novas = [];
+    for (let i = 0; i < corpo.zonas.length; i++) {
+      const zc = corpo.zonas[i];
+      const erro = validar(zc);
+      if (erro) { console.warn('validacao rejeitada: ' + erro); return enviarJson(res, 400, { erro: 'zona ' + (i + 1) + ': ' + erro }); }
+      const vg = VG.validarGeometria(zc.geometria || []);
+      if (!vg.ok) { console.warn('validacao rejeitada: geometria invalida: ' + vg.erro); return enviarJson(res, 400, { erro: 'zona ' + (i + 1) + ': geometria invalida: ' + vg.erro }); }
+      zc.geometria = vg.geometria;
+      const idNovo = (zc.id && typeof zc.id === 'string') ? zc.id : crypto.randomUUID();
+      if (vistos.has(idNovo)) { console.warn('validacao rejeitada: id duplicado na importacao'); return enviarJson(res, 400, { erro: 'zona ' + (i + 1) + ': id duplicado' }); }
+      vistos.add(idNovo);
+      novas.push(normalizar(zc, idNovo));
+    }
+    zonas = novas;
+    salvar(zonas);
+    registrarAuditoria('importar', novas.length + ' zona(s)');
+    return enviarJson(res, 200, zonas);
+  } catch (e) {
+    return enviarJson(res, 400, { erro: 'requisicao invalida: ' + e.message });
+  }
+}
 
-  // Arquivos estaticos
-  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
-  const relativo = p === '/' ? 'index.html' : decodeURIComponent(p.slice(1));
-  const caminho = path.join(ROOT, relativo);
-  if (!caminho.startsWith(ROOT)) { res.writeHead(403); return res.end('proibido'); }
-  fs.readFile(caminho, (err, dados) => {
+// ---------- arquivos estaticos ----------
+function caminhoPermitido(relativo) {
+  const partes = relativo.split('/').filter(Boolean);
+  if (!partes.length) return false;
+  if (DIRETORIOS_PUBLICOS.includes(partes[0])) return true;
+  return ARQUIVOS_PUBLICOS.has(partes.join('/'));
+}
+function servirStatic(req, res, relativo) {
+  const raiz = __dirname;
+  const caminho = path.join(raiz, relativo);
+  fs.stat(caminho, (err, st) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('nao encontrado'); }
-    // Cache: tiles sao imutaveis por geracao (1 ano); HTML sempre revalida; demais 1 dia.
     let cache = 'public, max-age=86400';
-    if (caminho.startsWith(path.join(ROOT, 'tiles'))) cache = 'public, max-age=31536000, immutable';
+    if (relativo.startsWith('tiles/')) cache = 'public, max-age=31536000, immutable';
     else if (path.extname(caminho) === '.html') cache = 'no-cache';
     res.writeHead(200, {
       'Content-Type': TIPOS[path.extname(caminho)] || 'application/octet-stream',
       'Cache-Control': cache
     });
-    res.end(req.method === 'HEAD' ? undefined : dados);
+    if (req.method === 'HEAD') return res.end();
+    if (st.size > TAMANHO_STREAM) {
+      // arquivos grandes (ex.: imagem.png): stream em vez de readFile
+      const stream = fs.createReadStream(caminho);
+      stream.on('error', (e) => { console.error('servir: falha ao ler ' + relativo + ': ' + e.message); try { res.destroy(); } catch (e2) { /* noop */ } });
+      stream.pipe(res);
+    } else {
+      fs.readFile(caminho, (err2, dados) => {
+        if (err2) { console.error('servir: falha ao ler ' + relativo + ': ' + err2.message); res.writeHead(404); return res.end('nao encontrado'); }
+        res.end(dados);
+      });
+    }
   });
-});
+}
 
-servidor.listen(PORT, () => {
-  console.log(`Sistema de Zonas em http://localhost:${PORT} (admin: /admin.html)`);
-});
+// ---------- rotas ----------
+async function tratar(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+
+  if (p === '/api/health') {
+    if (req.method !== 'GET') return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+    return enviarJson(res, 200, { status: 'ok', zonas: zonas.length, versao: version });
+  }
+
+  // login via tela: valida usuario/senha (Sefin/admin por padrao)
+  if (p === '/api/auth') {
+    if (req.method !== 'POST') return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+    try {
+      const corpo = await lerCorpo(req);
+      if (!corpo || corpo.usuario !== AUTH_USER || corpo.senha !== AUTH_PASS) {
+        return enviarJson(res, 401, { erro: 'credenciais invalidas' });
+      }
+      autenticado = true;
+      return enviarJson(res, 200, { ok: true });
+    } catch (e) {
+      return enviarJson(res, 401, { erro: 'credenciais invalidas' });
+    }
+  }
+
+  if (p === '/api/zonas' || p.startsWith('/api/zonas/')) {
+    if (req.method === 'GET') {
+      if (p === '/api/zonas') return enviarJson(res, 200, zonas);
+      const m = p.match(/^\/api\/zonas\/([^/]+)$/);
+      if (m) {
+        const id = decodeURIComponent(m[1]);
+        const z = zonas.find(x => x.id === id);
+        return z ? enviarJson(res, 200, z) : enviarJson(res, 404, { erro: 'zona nao encontrada' });
+      }
+      return enviarJson(res, 404, { erro: 'rota nao encontrada' });
+    }
+    // apenas GET/POST/PUT/DELETE; outros metodos -> 405 (independente de auth)
+    if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) {
+      return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+    }
+    // escritas (POST/PUT/DELETE) exigem autenticacao
+    if (!autorizar(req).ok) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="PGV"', 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ erro: 'autenticacao necessaria' }));
+    }
+    if (req.method === 'POST') {
+      if (p === '/api/zonas') return comLock(() => criarZona(req, res));
+      if (p === '/api/zonas/importar') return comLock(() => importarZonas(req, res));
+      return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+    }
+    if (req.method === 'PUT') {
+      const m = p.match(/^\/api\/zonas\/([^/]+)$/);
+      if (m) return comLock(() => atualizarZona(req, res, decodeURIComponent(m[1])));
+      return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+    }
+    if (req.method === 'DELETE') {
+      const m = p.match(/^\/api\/zonas\/([^/]+)$/);
+      if (m) return comLock(() => excluirZona(req, res, decodeURIComponent(m[1])));
+      return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+    }
+    return enviarJson(res, 405, { erro: 'metodo nao permitido' });
+  }
+
+  // arquivos estaticos
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+  // a raiz mostra a tela de login; o mapa fica em /index.html
+  const relativo = p === '/' ? 'tela_login.html' : decodeURIComponent(p.slice(1));
+  if (relativo.split('/').includes('..')) { res.writeHead(403); return res.end('proibido'); }
+  if (relativo === 'admin.html' && !autenticado) {
+    res.writeHead(302, { Location: '/' });
+    return res.end();
+  }
+  if (!caminhoPermitido(relativo)) { res.writeHead(404); return res.end('nao encontrado'); }
+  servirStatic(req, res, relativo);
+}
+
+// ---------- servidor (exportado para testes) ----------
+function criarServidor() {
+  return http.createServer(tratar);
+}
+
+if (require.main === module) {
+  const servidor = criarServidor();
+  servidor.listen(PORT, HOST, () => {
+    console.log('Sistema de Zonas em http://localhost:' + PORT + ' (admin: /admin.html, usuario: ' + AUTH_USER + ')');
+  });
+}
+
+module.exports = { criarServidor, carregar, salvar, comLock, autorizar, caminhoPermitido };
