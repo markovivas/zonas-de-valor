@@ -41,8 +41,17 @@
     .busca-item.sem-resultado { cursor: default; color: var(--muted); }
     #buscaResultados { max-height: 300px; overflow-y: auto; }
     .num-zona {
-      background: #fff; border: 1.5px solid #cc0000; color: #cc0000; border-radius: 50%;
-      width: 22px; height: 22px; line-height: 19px; text-align: center; font: bold 11px Arial;
+      box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; padding: 0;
+      background: #fff;
+      border: 1.5px solid #cc0000;
+      border-radius: 50%;
+      color: #cc0000;
+      font: 700 11px/1 Arial, Helvetica, sans-serif;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+      user-select: none;
     }
     .popup-valor { font-weight: bold; color: var(--primary); margin: 2px 0; }
     .popup-ruas-lista { max-height: 120px; overflow-y: auto; margin: 4px 0 0 18px; }

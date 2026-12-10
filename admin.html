@@ -82,8 +82,17 @@
       font-size: 12px; font-weight: bold; white-space: nowrap; text-align: center;
     }
     .num-zona {
-      background: #fff; border: 1.5px solid #cc0000; color: #cc0000; border-radius: 50%;
-      width: 22px; height: 22px; line-height: 19px; text-align: center; font: bold 11px Arial;
+      box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; padding: 0;
+      background: #fff;
+      border: 1.5px solid #cc0000;
+      border-radius: 50%;
+      color: #cc0000;
+      font: 700 11px/1 Arial, Helvetica, sans-serif;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+      user-select: none;
     }
     /* halo branco nos textos dos marcadores (leitura sobre tiles/ruas) */
     .leaflet-div-icon { text-shadow: 0 0 3px #fff; }
