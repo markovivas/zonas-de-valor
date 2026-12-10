@@ -386,10 +386,16 @@
       if (q.length < 2) { camadaDestaque.clearLayers(); return; }
       if (!MODO_PIXEL && !ruasOsm) carregarRuasOsm();
       var matches = [];
+      var vistosZona = {};
       zonasAtuais.forEach(function (z, zi) {
         (Array.isArray(z.ruas) ? z.ruas : []).forEach(function (r) {
           var nr = normalizarTexto(r);
-          if (nr.indexOf(q) >= 0) matches.push({ rua: r, zi: zi, ini: nr.indexOf(q) === 0 ? 0 : 1 });
+          if (nr.indexOf(q) < 0) return;
+          // evita repetir a mesma rua dentro da mesma zona
+          var chaveZona = zi + '|' + nr;
+          if (vistosZona[chaveZona]) return;
+          vistosZona[chaveZona] = true;
+          matches.push({ rua: r, zi: zi, ini: nr.indexOf(q) === 0 ? 0 : 1 });
         });
       });
       matches.sort(function (a, b) { return a.ini - b.ini || a.rua.localeCompare(b.rua); });
@@ -397,15 +403,20 @@
       if (!MODO_PIXEL && ruasOsm) {
         var grupos = {};
         ruasOsm.forEach(function (f) {
-          var n = f.properties.nome || '';
+          var n = (f.properties.nome || '').trim();
           var nn = normalizarTexto(n);
-          if (nn.indexOf(q) < 0) return;
-          var chave = n + '|' + (f.properties.zona || '');
-          if (!grupos[chave]) grupos[chave] = { nome: n, zona: f.properties.zona || null, feats: [], ini: nn.indexOf(q) === 0 ? 0 : 1 };
-          grupos[chave].feats.push(f);
+          if (!nn || nn.indexOf(q) < 0) return;
+          // agrupa somente pelo nome normalizado: trechos repetidos (mesmo em zonas
+          // diferentes) aparecem juntos e sao destacados de uma vez so
+          if (!grupos[nn]) grupos[nn] = { nome: n, zonas: {}, feats: [], ini: nn.indexOf(q) === 0 ? 0 : 1 };
+          if (f.properties.zona) grupos[nn].zonas[f.properties.zona] = true;
+          grupos[nn].feats.push(f);
         });
-        gruposOsm = Object.keys(grupos).map(function (k) { return grupos[k]; })
-          .sort(function (a, b) { return a.ini - b.ini || a.nome.localeCompare(b.nome); });
+        gruposOsm = Object.keys(grupos).map(function (k) {
+          var g = grupos[k];
+          g.zonasLista = Object.keys(g.zonas);
+          return g;
+        }).sort(function (a, b) { return a.ini - b.ini || a.nome.localeCompare(b.nome); });
       }
       if (!matches.length && !gruposOsm.length) {
         var vazio = document.createElement('div');
@@ -425,7 +436,10 @@
       gruposOsm.slice(0, 8).forEach(function (g) {
         var d = document.createElement('div');
         d.className = 'busca-item';
-        d.textContent = g.nome + ' — ' + (g.zona || 'OSM');
+        var nTrechos = g.feats.length;
+        var onde = !g.zonasLista.length ? 'OSM'
+          : (g.zonasLista.length === 1 ? g.zonasLista[0] : g.zonasLista.length + ' zonas');
+        d.textContent = g.nome + ' — ' + onde + ' (' + nTrechos + (nTrechos === 1 ? ' trecho' : ' trechos') + ')';
         d.addEventListener('click', function () { selecionarTrechos(g.feats, g); });
         box.appendChild(d);
       });
@@ -462,10 +476,14 @@
       layer.addTo(camadaDestaque);
       var b = layer.getBounds();
       if (b.isValid()) map.fitBounds(b.pad(0.35), { maxZoom: 17 });
-      L.popup().setLatLng(b.getCenter())
-        .setContent('<b>' + esc(grupo.nome) + '</b>'
-          + (grupo.zona ? '<br>Zona: ' + esc(grupo.zona) : '<br><i>Trecho no OSM (fora das zonas desenhadas)</i>'))
-        .openOn(map);
+      var zonas = grupo.zonasLista || (grupo.zona ? [grupo.zona] : []);
+      var n = feats.length;
+      var info = '<b>' + esc(grupo.nome) + '</b>'
+        + '<br>' + n + (n === 1 ? ' trecho' : ' trechos') + ' no OSM'
+        + (zonas.length
+          ? '<br>Zona' + (zonas.length > 1 ? 's' : '') + ': ' + esc(zonas.join(', '))
+          : '<br><i>Fora das zonas desenhadas</i>');
+      L.popup().setLatLng(b.getCenter()).setContent(info).openOn(map);
     }
     try { renderizarZonas(JSON.parse(localStorage.getItem('pgvZonasAdminV2') || '[]')); } catch (e) { /* so a imagem */ }
     if (location.protocol === 'http:' || location.protocol === 'https:') {
