@@ -1,0 +1,12 @@
+{
+  "name": "sistema-zonas-pgv",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mapa interativo de zonas (PGV) com admin e API REST",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

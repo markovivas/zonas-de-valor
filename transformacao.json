@@ -1,0 +1,129 @@
+{
+  "descricao": "Afinidade pixels do sistema (imagem.png 4493x3179, origem superior-esquerda) <-> EPSG:3857 (metros). X3857 = a*x + b*yTop + c ; Y3857 = d*x + e*yTop + f",
+  "pixel_antigo_para_3857": {
+    "a": 3.0105938906130176,
+    "b": -0.009720804712352125,
+    "c": -5046985.718738376,
+    "d": -0.00688417927529079,
+    "e": -3.033285303485546,
+    "f": -2469939.3928529513
+  },
+  "epsg3857_para_pixel_antigo": {
+    "a": 0.33215794236237994,
+    "b": -0.0010644704234221384,
+    "c": 1673767.2140371192,
+    "d": -0.0007538475923470695,
+    "e": -0.3296731338940261,
+    "f": -818077.3182028215
+  },
+  "metodo": "Registro ORB imagem.png <-> imagem_modificado.tif (afim, RANSAC), composto com o geotransform do TIF (extensao via limites do geojosn.geojson)",
+  "registro": {
+    "inliers": 1485,
+    "residuo_medio_px_tif": 2.35,
+    "escala_m_por_px_tif": 1.9303814784135545,
+    "extensao_tif_3857": {
+      "minx": -5047014.1528257625,
+      "miny": -2479611.1405370883,
+      "maxx": -5033457.083702864,
+      "maxy": -2469937.9989487585
+    }
+  },
+  "cantos_da_folha_lonlat": {
+    "NO": [
+      -45.337844,
+      -21.653209
+    ],
+    "NE": [
+      -45.216333,
+      -21.653467
+    ],
+    "SE": [
+      -45.21661,
+      -21.733955
+    ],
+    "SO": [
+      -45.338122,
+      -21.733697
+    ]
+  },
+  "checagem_gcp": [
+    {
+      "map3857": [
+        -5042966.3,
+        -2470309.2
+      ],
+      "viaInversa_oldpx": [
+        1335.5,
+        118.9
+      ],
+      "viaHipoteseHipotese_oldpx": [
+        1332.2,
+        119.9
+      ],
+      "distancia_px": 3.4
+    },
+    {
+      "map3857": [
+        -5038218.6,
+        -2475491.3
+      ],
+      "viaInversa_oldpx": [
+        2918.0,
+        1823.7
+      ],
+      "viaHipoteseHipotese_oldpx": [
+        2927.2,
+        1820.6
+      ],
+      "distancia_px": 9.8
+    },
+    {
+      "map3857": [
+        -5038011.2,
+        -2479060.5
+      ],
+      "viaInversa_oldpx": [
+        2990.7,
+        3000.2
+      ],
+      "viaHipoteseHipotese_oldpx": [
+        2984.5,
+        3002.8
+      ],
+      "distancia_px": 6.7
+    },
+    {
+      "map3857": [
+        -5033683.1,
+        -2470822.5
+      ],
+      "viaInversa_oldpx": [
+        4419.5,
+        281.1
+      ],
+      "viaHipoteseHipotese_oldpx": [
+        4416.7,
+        281.6
+      ],
+      "distancia_px": 2.8
+    }
+  ],
+  "zona07": {
+    "rotulo": "Zona 07",
+    "nVertices": 18,
+    "centroide_oldpx": [
+      2513.2,
+      1359.7
+    ],
+    "centroide_lonlat": [
+      -45.269995,
+      -21.687784
+    ],
+    "bbox_lonlat": {
+      "oeste": -45.2736,
+      "leste": -45.265942,
+      "sul": -21.689684,
+      "norte": -21.6865
+    }
+  }
+}

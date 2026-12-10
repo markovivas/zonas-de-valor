@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administrador - Zonas</title>
+
+  <!-- Leaflet CSS (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; color: #111; }
+    header { padding: 14px 18px 6px; }
+    header h1 { font-size: 20px; margin-bottom: 6px; }
+    header p { font-size: 13px; color: #444; max-width: 1100px; }
+    .layout { display: flex; gap: 16px; padding: 12px 18px 18px; align-items: flex-start; }
+    #painel { width: 340px; flex: none; }
+    #painel button { padding: 7px 11px; margin: 3px 4px 3px 0; cursor: pointer; }
+    #painel button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .zona-item {
+      display: flex; align-items: center; gap: 8px; border: 1px solid #bbb; border-radius: 6px;
+      padding: 8px 10px; margin-bottom: 8px;
+    }
+    .zona-item .swatch { width: 18px; height: 18px; flex: none; border: 1px solid #000; }
+    .zona-item .info { flex: 1; font-size: 13px; }
+    .zona-item .info b { display: block; }
+    #formZona { border: 1px solid #333; border-radius: 6px; padding: 12px; margin: 10px 0; }
+    #formZona h2 { font-size: 16px; margin-bottom: 8px; }
+    #formZona label { display: block; font-size: 13px; margin: 6px 0; }
+    #formZona label.chk { display: flex; align-items: center; gap: 6px; }
+    #formZona input[type="text"] { width: 100%; padding: 5px 6px; margin-top: 2px; }
+    #formZona textarea { width: 100%; padding: 5px 6px; margin-top: 2px; font-family: inherit; }
+    #formZona input[type="color"] { width: 56px; height: 28px; padding: 0; }
+    #desenhoHint { font-size: 12px; color: #555; margin: 6px 0; min-height: 16px; }
+    #msg { font-size: 13px; margin-top: 8px; min-height: 18px; color: #166534; }
+    #map { flex: 1; height: 72vh; min-height: 420px; background: #f0f0f0; border: 1px solid #ccc; }
+    #map.desenhando { cursor: crosshair; }
+    .legend {
+      background: #fff; padding: 10px 12px; border: 1px solid #333; border-radius: 4px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.3); line-height: 1.6; font-size: 13px; color: #111;
+    }
+    .legend h4 { margin-bottom: 6px; font-size: 14px; }
+    .legend i {
+      display: inline-block; width: 16px; height: 16px; margin-right: 8px;
+      border: 1px solid #000; vertical-align: middle; opacity: 0.75;
+    }
+    .rotulo-zona {
+      background: #fff; border: 1px solid #000; border-radius: 10px; padding: 1px 7px;
+      font-size: 12px; font-weight: bold; white-space: nowrap; text-align: center;
+    }
+    .num-zona {
+      background: #fff; border: 1.5px solid #cc0000; color: #cc0000; border-radius: 50%;
+      width: 22px; height: 22px; line-height: 19px; text-align: center; font: bold 11px Arial;
+    }
+    @media (max-width: 800px) {
+      .layout { flex-direction: column; }
+      #painel { width: 100%; }
+      #map { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Administrador — Zonas</h1>
+    <p>Adicione zonas desenhando uma ou mais áreas no mapa (com furos, se precisar), edite ou exclua quando quiser.
+       Com o servidor rodando (<code>node server.js</code>), tudo é salvo via API em <code>data/zonas.json</code>;
+       abrindo o arquivo direto, fica só neste navegador. A área é calculada em <strong>px²</strong>.</p>
+  </header>
+
+  <div class="layout">
+    <section id="painel">
+      <p id="statusBackend" style="font-size:12px;color:#555;margin-bottom:6px;">Verificando servidor…</p>
+      <div id="ctrlCamada02" style="font-size:13px;margin-bottom:8px;">
+        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="chkCamada02" checked> Camada 02 (linhas/números do PDF)</label>
+        <label style="display:flex;align-items:center;gap:6px;">Opacidade <input type="range" id="opCamada02" min="0" max="1" step="0.05" value="0.9" style="flex:1;"></label>
+      </div>
+      <button id="btnAdicionar" type="button">＋ Adicionar zona</button>
+      <button id="btnExportar" type="button">Exportar JSON</button>
+      <button id="btnImportar" type="button">Importar JSON</button>
+      <input type="file" id="fileImportar" accept="application/json,.json" hidden>
+      <div id="zonasLista" style="margin-top:10px;"></div>
+
+      <form id="formZona" hidden>
+        <h2 id="formTitulo">Nova zona</h2>
+        <label>Rótulo <input type="text" id="fRotulo" placeholder="Ex.: Zona 20"></label>
+        <label>Valor <input type="text" id="fValor" placeholder="Ex.: R$ 2.500,00"></label>
+        <label>Ruas da zona (uma por linha) <textarea id="fRuas" rows="4" placeholder="Ex.: Rua José Vinagre&#10;Avenida Rei Pelé"></textarea></label>
+        <label>Cor <input type="color" id="fCor" value="#3388ff"></label>
+        <label class="chk"><input type="checkbox" id="fLegenda" checked> Mostrar na legenda</label>
+        <label class="chk"><input type="checkbox" id="fRotuloMapa" checked> Mostrar rótulo no mapa</label>
+        <label class="chk"><input type="checkbox" id="fSnap" checked> Snap ao vértice de outra zona (12 px de tela)</label>
+        <div id="desenhoHint">Desenhe uma ou mais áreas; cada área pode receber furos. Enter conclui, Esc cancela, Backspace desfaz o vértice.</div>
+        <button id="btnDesenhar" type="button">Desenhar polígono no mapa</button>
+        <button id="btnConcluirArea" type="button" disabled>Concluir área</button>
+        <button id="btnAddFuro" type="button" disabled>Adicionar furo à última área</button>
+        <button id="btnDesfazer" type="button">Desfazer vértice/área</button>
+        <button id="btnDesfazerEdicao" type="button" disabled>Desfazer edição (Ctrl+Z)</button>
+        <button id="btnRefazerEdicao" type="button" disabled>Refazer (Ctrl+Y)</button>
+        <button id="btnLimparDesenho" type="button">Limpar vértices atuais</button>
+        <br>
+        <button id="btnSalvarZona" type="button">Salvar zona</button>
+        <button id="btnCancelar" type="button">Cancelar</button>
+      </form>
+
+      <div id="msg"></div>
+      <p style="font-size:13px;margin-top:10px;"><a href="index.html">← Ver mapa (index.html)</a></p>
+      <details id="ajuda" style="font-size:13px;margin-top:12px;">
+        <summary style="cursor:pointer;font-weight:bold;">Ajuda — atalhos e desenho</summary>
+        <ul style="margin:8px 0 0 18px;line-height:1.7;">
+          <li><b>Desenhar:</b> clique no mapa para marcar vértices; <b>Enter</b> conclui a área, <b>Esc</b> cancela o anel atual, <b>Backspace</b> desfaz o último vértice.</li>
+          <li><b>Editar:</b> arraste vértices (brancos) ou o interior da área; clique no ponto médio de uma aresta para inserir vértice; <b>Alt+clique</b> (ou botão direito) apaga um vértice.</li>
+          <li><b>Desfazer/refazer edição:</b> Ctrl+Z / Ctrl+Y (ou os botões).</li>
+          <li><b>Furo:</b> conclua uma área e use “Adicionar furo à última área”.</li>
+          <li><b>Snap:</b> com a caixa marcada, vértices novos/arrastados grudam no vértice de outra zona a até 12 px de tela.</li>
+          <li><b>Backup:</b> “Exportar JSON” baixa todas as zonas; “Importar JSON” valida o arquivo e substitui as zonas atuais.</li>
+        </ul>
+      </details>
+    </section>
+    <div id="map"></div>
+  </div>
+
+  <!-- Leaflet JS (CDN) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="validacao.js"></script>
+
+  <script>
+    // Zona: { id, rotulo, valor, cor, legenda, rotuloMapa,
+    //         geometria: [{ externo: [[x, yTop], ...], buracos: [[[x, yTop], ...], ...] }] }
+    // Pontos salvos em pixels do PNG antigo (origem superior esquerda, 4493x3179).
+    // Modo geografico (padrao): mapa em EPSG:3857/OSM; px converte salvo->lon/lat
+    // pela matriz da Fase 1 (transformacao.json) e paraPx faz a volta.
+    // ?pixel=1 mantem o modo anterior (tiles 300 DPI 14042x9934, escala por eixo).
+    var MODO_PIXEL = /[?&]pixel/.test(location.search);
+    // Matriz refinada pos-Fase 6: afim dos 4 GCPs do QGIS (ver refino_transformacao.json).
+    var MATRIZ_3857 = { a: 3.010175476872495, b: -0.010255041345317295, c: -5046981.552049244,
+                        d: -0.007408865662384514, e: -3.032617805453583, f: -2469937.9989487575 };
+    var MATRIZ_INV = { a: 0.33220378172540355, b: -0.0011233738424071649, c: 1673851.694148719,
+                       d: -0.0008115935964345818, e: -0.3297453689270765, f: -818546.7145993297 };
+    function oldParaLonLat(p) {
+      var X = MATRIZ_3857.a * p[0] + MATRIZ_3857.b * p[1] + MATRIZ_3857.c;
+      var Y = MATRIZ_3857.d * p[0] + MATRIZ_3857.e * p[1] + MATRIZ_3857.f;
+      var lon = X / 6378137 * 180 / Math.PI;
+      var lat = (2 * Math.atan(Math.exp(Y / 6378137)) - Math.PI / 2) * 180 / Math.PI;
+      return [lat, lon];
+    }
+    function lonLatParaOld(latlng) {
+      var lonR = latlng.lng * Math.PI / 180, latR = latlng.lat * Math.PI / 180;
+      var X = 6378137 * lonR;
+      var Y = 6378137 * Math.log(Math.tan(Math.PI / 4 + latR / 2));
+      return [Math.round(MATRIZ_INV.a * X + MATRIZ_INV.b * Y + MATRIZ_INV.c),
+              Math.round(MATRIZ_INV.d * X + MATRIZ_INV.e * Y + MATRIZ_INV.f)];
+    }
+    var TILE_W = 14042, TILE_H = 9934;
+    var TILE_VERSAO = 3; // mudar ao regenerar tiles no mesmo caminho (cache immutable)
+    var ESCALA_X = TILE_W / 4493, ESCALA_Y = TILE_H / 3179;
+    var CHAVE = 'pgvZonasAdminV2';
+    var backend = false; // true quando a API respondeu ao carregar
+    function px(x, yTop) {
+      return MODO_PIXEL ? [TILE_H - yTop * ESCALA_Y, x * ESCALA_X] : oldParaLonLat([x, yTop]);
+    }
+    function paraPx(latlng) {
+      return MODO_PIXEL
+        ? [Math.round(latlng.lng / ESCALA_X), Math.round(3179 - latlng.lat / ESCALA_Y)]
+        : lonLatParaOld(latlng);
+    }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+    function clonarPts(pts) { return (pts || []).map(function (q) { return [q[0], q[1]]; }); }
+    function areasDe(z) {
+      if (!z) return [];
+      if (Array.isArray(z.geometria)) return z.geometria;
+      if (Array.isArray(z.pontos) && z.pontos.length >= 3) return [{ externo: z.pontos, buracos: [] }];
+      return [];
+    }
+    function normalizarZona(z) {
+      return {
+        id: z.id || novoId(),
+        rotulo: z.rotulo || '',
+        valor: z.valor || '',
+        cor: /^#[0-9a-fA-F]{6}$/.test(z.cor || '') ? z.cor : '#3388ff',
+        legenda: z.legenda !== false,
+        rotuloMapa: z.rotuloMapa !== false,
+        ruas: Array.isArray(z.ruas) ? z.ruas.map(function (r) { return String(r); }).filter(Boolean) : [],
+        geometria: areasDe(z).map(function (a) {
+          return {
+            externo: clonarPts(a.externo),
+            buracos: (Array.isArray(a.buracos) ? a.buracos : []).map(clonarPts)
+          };
+        })
+      };
+    }
+    function areaRing(pts) {
+      var a = 0;
+      for (var i = 0; i < pts.length; i++) {
+        var p = pts[i], q = pts[(i + 1) % pts.length];
+        a += p[0] * q[1] - q[0] * p[1];
+      }
+      return Math.abs(a / 2);
+    }
+    function areaGeometria(geo) {
+      var total = 0;
+      (geo || []).forEach(function (a) {
+        total += areaRing(a.externo || []);
+        (a.buracos || []).forEach(function (b) { total -= areaRing(b); });
+      });
+      return total;
+    }
+    function fmtArea(geo) {
+      var a = areaGeometria(geo);
+      return a > 0 ? Math.round(a).toLocaleString('pt-BR') + ' px²' : '';
+    }
+
+    function carregarLocal() {
+      try {
+        var arr = JSON.parse(localStorage.getItem(CHAVE) || '[]');
+        return Array.isArray(arr) ? arr.map(normalizarZona) : [];
+      } catch (e) { return []; }
+    }
+    function salvarCacheLocal() {
+      try { localStorage.setItem(CHAVE, JSON.stringify(zonas)); } catch (e) { /* sem espelho local */ }
+    }
+    function atualizarStatus() {
+      var el = document.getElementById('statusBackend');
+      if (!el) return;
+      el.textContent = backend
+        ? 'Servidor: conectado — dados via API (data/zonas.json)'
+        : 'Modo local — servidor não detectado (localStorage)';
+    }
+    async function carregarInicial() {
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        try {
+          var r = await fetch('/api/zonas');
+          if (r.ok) { backend = true; atualizarStatus(); return (await r.json()).map(normalizarZona); }
+        } catch (e) { /* cai para o modo local */ }
+      }
+      backend = false;
+      atualizarStatus();
+      return carregarLocal();
+    }
+
+    var zonas = [];
+    var editandoId = null;
+    var areasDesenho = [];   // areas concluidas na sessao de edicao
+    var pontosDesenho = [];  // anel em desenho (externo ou furo)
+    var modoDesenho = false;
+    var destinoFuro = false;
+    var historicoDesfazer = [];  // snapshots JSON de areasDesenho (Fase 2)
+    var historicoRefazer = [];
+    var tempPolys = [];          // L.polygon temporarios (para arrastar area/vertices)
+
+    // Mapa (preview): modo geografico (OSM + Camada 02 + zonas) ou ?pixel=1 (tiles antigos).
+    var bounds = [[0, 0], [TILE_H, TILE_W]];
+    var boundsGeo = L.latLngBounds([[0, 0], [4493, 0], [4493, 3179], [0, 3179]].map(oldParaLonLat));
+    var map;
+    var camada02Layer = null;
+    var camada02Opacidade = 0.9;
+    function estiloCamada02(f) {
+      if (f.properties.tipo === 'linha') return { color: f.properties.cor, weight: 2, opacity: camada02Opacidade };
+      if (f.properties.tipo === 'circulo') return { color: '#cc0000', weight: 1.5, fill: false, opacity: camada02Opacidade };
+      return {};
+    }
+    if (!MODO_PIXEL) {
+      map = L.map('map', { minZoom: 3, maxZoom: 19 });
+      map.createPane('camada02');
+      map.getPane('camada02').style.zIndex = 350;
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+      fetch('camada02.geojson').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (fc) {
+          if (!fc) return;
+          camada02Layer = L.geoJSON(fc, {
+            pane: 'camada02',
+            interactive: false,
+            style: estiloCamada02,
+            pointToLayer: function (f, latlng) {
+              return L.marker(latlng, {
+                interactive: false,
+                icon: L.divIcon({
+                  className: 'num-zona', html: String(f.properties.numero),
+                  iconSize: [22, 22], iconAnchor: [11, 11]
+                })
+              });
+            }
+          });
+          if (document.getElementById('chkCamada02').checked) camada02Layer.addTo(map);
+        }).catch(function () { /* sem Camada 02: preview segue com OSM + zonas */ });
+      document.getElementById('chkCamada02').addEventListener('change', function (e) {
+        document.getElementById('opCamada02').disabled = !e.target.checked;
+        if (!camada02Layer) return;
+        if (e.target.checked) camada02Layer.addTo(map);
+        else map.removeLayer(camada02Layer);
+      });
+      document.getElementById('opCamada02').addEventListener('input', function (e) {
+        camada02Opacidade = parseFloat(e.target.value);
+        if (camada02Layer) camada02Layer.setStyle(estiloCamada02);
+      });
+    } else {
+      document.getElementById('ctrlCamada02').style.display = 'none';
+      // CRS com escala 1/64 (zoom do mapa = nivel do tile; zoom 6 = 1:1 em 300 DPI).
+      var crsTiles = L.extend({}, L.CRS.Simple, {
+        transformation: new L.Transformation(1 / 64, 0, -1 / 64, 0)
+      });
+      map = L.map('map', { crs: crsTiles, minZoom: 0, maxZoom: 8 });
+      // Base em tiles (mesma configuracao do index.html, com fallback ao PNG).
+      // Linha negativa do CRS.Simple -> arquivo ancorado na base (y=0 embaixo): y = -1 - coords.y.
+      var USAR_TILES = true;
+      var CamadaTiles = L.TileLayer.extend({
+        getTileUrl: function (coords) {
+          var z = coords.z;
+          var tilesY = Math.ceil(Math.round(TILE_H / Math.pow(2, 6 - z)) / 256);
+          var y = Math.max(0, Math.min(tilesY - 1, -1 - coords.y));
+          return 'tiles/' + z + '/' + Math.max(0, coords.x) + '/' + y + '.png?v=' + TILE_VERSAO;
+        }
+      });
+      var camadaBase = null;
+      if (USAR_TILES) {
+        var errosTiles = 0;
+        camadaBase = new CamadaTiles('', {
+          tileSize: 256, minZoom: 0, maxZoom: 8,
+          minNativeZoom: 0, maxNativeZoom: 6, noWrap: true, bounds: bounds
+        });
+        camadaBase.on('tileerror', function () {
+          if (camadaBase && ++errosTiles > 10) {
+            map.removeLayer(camadaBase);
+            camadaBase = null;
+            L.imageOverlay('imagem.png', bounds).addTo(map);
+          }
+        });
+        camadaBase.addTo(map);
+      } else {
+        L.imageOverlay('imagem.png', bounds).addTo(map);
+      }
+    }
+    map.fitBounds(MODO_PIXEL ? bounds : boundsGeo);
+    var camada = L.layerGroup().addTo(map);
+    var camadaDesenho = L.layerGroup().addTo(map);
+
+    var legendDiv = null;
+    var legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = function () {
+      legendDiv = L.DomUtil.create('div', 'legend leaflet-bar');
+      return legendDiv;
+    };
+    legend.addTo(map);
+
+    function centroideDeGeometria(geo) {
+      var melhor = null, maior = -1;
+      (geo || []).forEach(function (a) {
+        var ar = areaRing(a.externo || []);
+        if (ar > maior) { maior = ar; melhor = a.externo; }
+      });
+      if (!melhor || !melhor.length) return null;
+      var sx = 0, sy = 0;
+      melhor.forEach(function (q) { sx += q[0]; sy += q[1]; });
+      return px(Math.round(sx / melhor.length), Math.round(sy / melhor.length));
+    }
+
+    function aneisLeaflet(area) {
+      return [area.externo].concat(area.buracos || [])
+        .map(function (anel) { return anel.map(function (q) { return px(q[0], q[1]); }); });
+    }
+
+    // Snap: gruda o ponto no vertice mais proximo de outra zona (tolerancia de 12 px de tela).
+    // excluirAnel: anel que nao deve ser fonte (o proprio anel em edicao).
+    function aplicarSnap(pt, excluirAnel) {
+      var snapEl = document.getElementById('fSnap');
+      if (!snapEl || !snapEl.checked) return pt;
+      var base = px(pt[0], pt[1]);
+      var cen = map.latLngToContainerPoint(base);
+      var ref = map.containerPointToLatLng([cen.x + 12, cen.y]);
+      // Tolerancia nas unidades salvas (pixels antigos): no modo geo, graus de
+      // longitude -> metros (EPSG:3857) -> pixels antigos (~3,01 m/px).
+      var tol = MODO_PIXEL
+        ? (Math.abs(ref.lng - base[1]) || 12) / ESCALA_X
+        : (Math.abs(ref.lng - base[1]) || 0.0003) * 111319.49 / 3.01018;
+      var melhor = null, md = Infinity;
+      function considerar(q) {
+        var dx = q[0] - pt[0], dy = q[1] - pt[1], d = dx * dx + dy * dy;
+        if (d < md) { md = d; melhor = q; }
+      }
+      function varrerGeo(geo, pularZonaId) {
+        (geo || []).forEach(function (a) {
+          [a.externo].concat(a.buracos || []).forEach(function (anel) {
+            if (anel === excluirAnel) return;
+            (anel || []).forEach(considerar);
+          });
+        });
+      }
+      zonas.forEach(function (z) { if (z.id !== editandoId) varrerGeo(z.geometria); });
+      varrerGeo(areasDesenho);
+      return (melhor && md <= tol * tol) ? [melhor[0], melhor[1]] : pt;
+    }
+
+    function atualizarPreview() {
+      camada.clearLayers();
+      zonas.forEach(function (z) {
+        var areaTxt = fmtArea(z.geometria);
+        (z.geometria || []).forEach(function (a) {
+          if (!a.externo || a.externo.length < 3) return;
+          var poly = L.polygon(aneisLeaflet(a),
+            { color: '#000000', weight: 3, fillColor: z.cor, fillOpacity: 0.5 });
+          if (z.rotuloMapa) {
+            poly.bindPopup(esc(z.rotulo) + ' - Valor: ' + esc(z.valor) + (areaTxt ? ' • Área: ' + areaTxt : '')
+              + ((z.ruas && z.ruas.length) ? '<br><b>Ruas:</b> ' + z.ruas.map(esc).join(', ') : ''));
+          }
+          poly.addTo(camada);
+        });
+        if (z.rotuloMapa) {
+          var c = centroideDeGeometria(z.geometria);
+          if (c) {
+            L.marker(c, {
+              interactive: false,
+              icon: L.divIcon({ className: 'rotulo-zona', html: esc(z.rotulo), iconSize: [80, 24], iconAnchor: [40, 12] })
+            }).addTo(camada);
+          }
+        }
+      });
+      var itens = zonas.filter(function (z) { return z.legenda; }).map(function (z) {
+        var a = fmtArea(z.geometria);
+        return '<div><i style="background:' + esc(z.cor) + '"></i>' + esc(z.rotulo) + ' - ' + esc(z.valor) + (a ? ' • ' + a : '') + '</div>';
+      });
+      legendDiv.innerHTML = '<h4>Zonas</h4>' + (itens.length ? itens.join('') : '<div>(nenhuma zona na legenda)</div>');
+    }
+
+    // ---------- desenho ----------
+    function atualizarBotoesDesenho() {
+      document.getElementById('btnDesenhar').textContent = modoDesenho ? 'Concluir desenho' : 'Desenhar polígono no mapa';
+      document.getElementById('btnConcluirArea').disabled = !(modoDesenho && pontosDesenho.length >= 3);
+      document.getElementById('btnAddFuro').disabled = modoDesenho || !areasDesenho.length;
+      document.getElementById('map').classList.toggle('desenhando', modoDesenho);
+    }
+
+    // Historico de edicao (Fase 2): snapshots de areasDesenho antes de cada alteracao.
+    function pushHistorico() {
+      historicoDesfazer.push(JSON.stringify(areasDesenho));
+      if (historicoDesfazer.length > 50) historicoDesfazer.shift();
+      historicoRefazer = [];
+    }
+    function desfazerEdicao() {
+      if (!historicoDesfazer.length) return;
+      historicoRefazer.push(JSON.stringify(areasDesenho));
+      areasDesenho = JSON.parse(historicoDesfazer.pop());
+      renderDesenhoTemp();
+    }
+    function refazerEdicao() {
+      if (!historicoRefazer.length) return;
+      historicoDesfazer.push(JSON.stringify(areasDesenho));
+      areasDesenho = JSON.parse(historicoRefazer.pop());
+      renderDesenhoTemp();
+    }
+    function anelDe(area, holeIdx) { return holeIdx < 0 ? area.externo : area.buracos[holeIdx]; }
+    function inserirVertice(ai, holeIdx, pos, mid) {
+      pushHistorico();
+      anelDe(areasDesenho[ai], holeIdx).splice(pos, 0, mid);
+      renderDesenhoTemp();
+    }
+    function excluirVertice(ai, holeIdx, vi) {
+      var anel = anelDe(areasDesenho[ai], holeIdx);
+      if (!anel || anel.length <= 3) { mensagem('Um anel precisa de pelo menos 3 vértices.'); return; }
+      pushHistorico();
+      anel.splice(vi, 1);
+      renderDesenhoTemp();
+    }
+
+    function renderDesenhoTemp() {
+      camadaDesenho.clearLayers();
+      tempPolys = [];
+      var cor = document.getElementById('fCor').value;
+      areasDesenho.forEach(function (a, ai) {
+        var poly = L.polygon(aneisLeaflet(a),
+          { color: '#000000', weight: 2, fillColor: cor, fillOpacity: 0.35, draggable: !modoDesenho });
+        if (!modoDesenho) {
+          poly.on('dragstart', function () { pushHistorico(); });
+          poly.on('dragend', function () {
+            var aneis = poly.getLatLngs().map(function (r) { return r.map(paraPx); });
+            if (aneis.length >= 1) { a.externo = aneis[0]; a.buracos = aneis.slice(1); }
+            renderDesenhoTemp();
+          });
+        }
+        poly.addTo(camadaDesenho);
+        tempPolys.push(poly);
+
+        // Vertices arrastaveis + pontos medios (inserir) — apenas fora do desenho de anel novo.
+        if (!modoDesenho) {
+          var aneisInfo = [{ pts: a.externo, hole: -1 }];
+          (a.buracos || []).forEach(function (b, hi) { aneisInfo.push({ pts: b, hole: hi }); });
+          aneisInfo.forEach(function (info) {
+            info.pts.forEach(function (q, vi) {
+              var m = L.circleMarker(px(q[0], q[1]),
+                { radius: 6, color: '#000000', weight: 2, fillColor: '#ffffff', fillOpacity: 1, draggable: true });
+              m.on('dragstart', function () { pushHistorico(); });
+              m.on('drag', function (e) {
+                info.pts[vi] = paraPx(e.target.getLatLng());
+                tempPolys[ai].setLatLngs(aneisLeaflet(a));
+              });
+              m.on('dragend', function () {
+                info.pts[vi] = aplicarSnap(info.pts[vi], info.pts);
+                renderDesenhoTemp();
+              });
+              m.on('click', function (e) {
+                if (e.originalEvent && e.originalEvent.altKey) excluirVertice(ai, info.hole, vi);
+              });
+              m.on('contextmenu', function (e) {
+                if (e.originalEvent && e.originalEvent.preventDefault) e.originalEvent.preventDefault();
+                excluirVertice(ai, info.hole, vi);
+              });
+              m.addTo(camadaDesenho);
+            });
+            info.pts.forEach(function (q, i) {
+              var p = info.pts[(i + 1) % info.pts.length];
+              var mid = [Math.round((q[0] + p[0]) / 2), Math.round((q[1] + p[1]) / 2)];
+              var mm = L.circleMarker(px(mid[0], mid[1]),
+                { radius: 4, color: '#000000', weight: 1, fillColor: cor, fillOpacity: 0.85 });
+              mm.on('click', function () { inserirVertice(ai, info.hole, i + 1, mid); });
+              mm.addTo(camadaDesenho);
+            });
+          });
+        }
+      });
+      if (pontosDesenho.length >= 2) {
+        var ll = pontosDesenho.map(function (q) { return px(q[0], q[1]); });
+        var est = { color: '#000000', weight: 3, dashArray: '6 4', fillColor: cor, fillOpacity: 0.2 };
+        if (pontosDesenho.length >= 3) L.polygon(ll, est).addTo(camadaDesenho);
+        else L.polyline(ll, est).addTo(camadaDesenho);
+      }
+      pontosDesenho.forEach(function (q, idx) {
+        var m = L.circleMarker(px(q[0], q[1]), { radius: 5, color: '#000000', weight: 2, fillColor: '#ffffff', fillOpacity: 1 });
+        m.on('click', function (e) {
+          if (e.originalEvent && e.originalEvent.altKey) { pontosDesenho.splice(idx, 1); renderDesenhoTemp(); }
+        });
+        m.addTo(camadaDesenho);
+      });
+      var hint = document.getElementById('desenhoHint');
+      if (modoDesenho) {
+        hint.textContent = 'Clique no mapa para marcar os vértices (' + pontosDesenho.length + ' até agora). '
+          + 'Enter conclui, Esc cancela, Backspace desfaz o vértice.' + (destinoFuro ? ' (Furo da última área)' : '');
+      } else if (areasDesenho.length) {
+        hint.textContent = 'Área total do desenho: ' + fmtArea(areasDesenho) + ' (' + areasDesenho.length + ' área(s)). '
+          + 'Arraste vértices ou o interior para editar; ponto médio insere vértice; Alt+clique apaga vértice. Ctrl+Z desfaz.'
+          + ' Desenhe outra área ou um furo, ou salve a zona.';
+      } else {
+        hint.textContent = 'Desenhe uma ou mais áreas; cada área pode receber furos. Enter conclui, Esc cancela, Backspace desfaz o vértice.';
+      }
+      document.getElementById('btnDesfazerEdicao').disabled = !historicoDesfazer.length;
+      document.getElementById('btnRefazerEdicao').disabled = !historicoRefazer.length;
+      atualizarBotoesDesenho();
+    }
+
+    map.on('click', function (e) {
+      if (!modoDesenho) return;
+      pontosDesenho.push(aplicarSnap(paraPx(e.latlng), null));
+      renderDesenhoTemp();
+    });
+
+    function iniciarDesenho(furo) {
+      destinoFuro = !!furo;
+      pontosDesenho = [];
+      modoDesenho = true;
+      renderDesenhoTemp();
+    }
+    function cancelarAnelAtual() {
+      pontosDesenho = [];
+      destinoFuro = false;
+      modoDesenho = false;
+      renderDesenhoTemp();
+    }
+    function concluirArea() {
+      if (pontosDesenho.length < 3) { mensagem('A área precisa de pelo menos 3 vértices.'); return; }
+      var teste = JSON.parse(JSON.stringify(areasDesenho));
+      if (destinoFuro) {
+        if (!teste.length) { mensagem('Desenhe e conclua uma área antes do furo.'); return; }
+        teste[teste.length - 1].buracos.push(clonarPts(pontosDesenho));
+      } else {
+        teste.push({ externo: clonarPts(pontosDesenho), buracos: [] });
+      }
+      var vg = window.ValidacaoGeometria.validarGeometria(teste);
+      if (!vg.ok) { mensagem('Geometria inválida: ' + vg.erro); return; }
+      areasDesenho = vg.geometria;
+      pontosDesenho = [];
+      destinoFuro = false;
+      modoDesenho = false;
+      mensagem('');
+      renderDesenhoTemp();
+    }
+    function desfazerUm() {
+      if (pontosDesenho.length) pontosDesenho.pop();
+      else if (areasDesenho.length) {
+        pushHistorico();
+        var ultima = areasDesenho[areasDesenho.length - 1];
+        if (ultima.buracos.length) ultima.buracos.pop();
+        else areasDesenho.pop();
+      }
+      renderDesenhoTemp();
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (modoDesenho) cancelarAnelAtual();
+        else if (!document.getElementById('formZona').hidden) cancelarEdicao();
+        return;
+      }
+      var tag = (e.target && e.target.tagName) || '';
+      var digitando = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (e.ctrlKey && !e.metaKey && !digitando && !document.getElementById('formZona').hidden) {
+        var k = (e.key || '').toLowerCase();
+        if (k === 'z' && !e.shiftKey) { e.preventDefault(); desfazerEdicao(); return; }
+        if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); refazerEdicao(); return; }
+      }
+      if (digitando) return;
+      if (document.getElementById('formZona').hidden) return;
+      if (e.key === 'Enter' && modoDesenho) { e.preventDefault(); concluirArea(); }
+      else if (e.key === 'Backspace' && modoDesenho) { e.preventDefault(); desfazerUm(); }
+    });
+
+    document.getElementById('btnDesenhar').addEventListener('click', function () {
+      if (modoDesenho) concluirArea();
+      else iniciarDesenho(false);
+    });
+    document.getElementById('btnConcluirArea').addEventListener('click', concluirArea);
+    document.getElementById('btnAddFuro').addEventListener('click', function () {
+      if (modoDesenho) { mensagem('Conclua ou cancele o desenho atual antes do furo.'); return; }
+      if (!areasDesenho.length) { mensagem('Desenhe e conclua uma área antes de adicionar o furo.'); return; }
+      iniciarDesenho(true);
+    });
+    document.getElementById('btnDesfazer').addEventListener('click', desfazerUm);
+    document.getElementById('btnDesfazerEdicao').addEventListener('click', desfazerEdicao);
+    document.getElementById('btnRefazerEdicao').addEventListener('click', refazerEdicao);
+    document.getElementById('btnLimparDesenho').addEventListener('click', function () {
+      pontosDesenho = [];
+      renderDesenhoTemp();
+    });
+    document.getElementById('fCor').addEventListener('input', function () { renderDesenhoTemp(); });
+
+    // ---------- lista / CRUD ----------
+    function renderLista() {
+      var div = document.getElementById('zonasLista');
+      if (!zonas.length) {
+        div.innerHTML = '<p style="font-size:13px;color:#555;">Nenhuma zona cadastrada.</p>';
+        return;
+      }
+      div.innerHTML = zonas.map(function (z) {
+        var a = fmtArea(z.geometria);
+        return '<div class="zona-item">'
+          + '<span class="swatch" style="background:' + esc(z.cor) + '"></span>'
+          + '<span class="info"><b>' + esc(z.rotulo) + '</b>' + esc(z.valor) + (a ? ' • ' + a : '')
+          + ((z.ruas && z.ruas.length) ? ' • ' + z.ruas.length + ' rua(s)' : '') + '</span>'
+          + '<button type="button" data-acao="editar" data-id="' + esc(z.id) + '">Editar</button>'
+          + '<button type="button" data-acao="excluir" data-id="' + esc(z.id) + '">Excluir</button>'
+          + '</div>';
+      }).join('');
+    }
+
+    function mensagem(txt) { document.getElementById('msg').textContent = txt; }
+
+    function cancelarEdicao() {
+      editandoId = null;
+      areasDesenho = [];
+      historicoDesfazer = [];
+      historicoRefazer = [];
+      pontosDesenho = [];
+      destinoFuro = false;
+      modoDesenho = false;
+      document.getElementById('formZona').hidden = true;
+      renderDesenhoTemp();
+    }
+
+    function abrirFormulario(z) {
+      editandoId = z ? z.id : null;
+      document.getElementById('formTitulo').textContent = z ? 'Editar zona' : 'Nova zona';
+      document.getElementById('fRotulo').value = z ? (z.rotulo || '') : '';
+      document.getElementById('fValor').value = z ? (z.valor || '') : '';
+      document.getElementById('fRuas').value = z ? (z.ruas || []).join('\n') : '';
+      document.getElementById('fCor').value = z ? (z.cor || '#3388ff') : '#3388ff';
+      document.getElementById('fLegenda').checked = z ? !!z.legenda : true;
+      document.getElementById('fRotuloMapa').checked = z ? !!z.rotuloMapa : true;
+      areasDesenho = z ? JSON.parse(JSON.stringify(z.geometria || [])) : [];
+      historicoDesfazer = [];
+      historicoRefazer = [];
+      pontosDesenho = [];
+      destinoFuro = false;
+      modoDesenho = false;
+      document.getElementById('formZona').hidden = false;
+      mensagem('');
+      renderDesenhoTemp();
+      document.getElementById('fRotulo').focus();
+    }
+
+    document.getElementById('btnAdicionar').addEventListener('click', function () { abrirFormulario(null); });
+
+    document.getElementById('zonasLista').addEventListener('click', async function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-acao]') : null;
+      if (!btn) return;
+      var z = zonas.filter(function (x) { return x.id === btn.dataset.id; })[0];
+      if (!z) return;
+      if (btn.dataset.acao === 'editar') {
+        abrirFormulario(z);
+      } else if (btn.dataset.acao === 'excluir') {
+        if (!confirm('Excluir a zona "' + z.rotulo + '"?')) return;
+        try {
+          if (backend) {
+            var r = await fetch('/api/zonas/' + encodeURIComponent(z.id), { method: 'DELETE' });
+            if (!r.ok) throw new Error('falha no servidor');
+          }
+          zonas = zonas.filter(function (x) { return x.id !== z.id; });
+        } catch (err) {
+          backend = false; atualizarStatus();
+          zonas = zonas.filter(function (x) { return x.id !== z.id; });
+        }
+        if (editandoId === z.id) cancelarEdicao();
+        salvarCacheLocal();
+        renderLista();
+        atualizarPreview();
+        mensagem('Zona excluída.');
+      }
+    });
+
+    document.getElementById('btnCancelar').addEventListener('click', function () {
+      cancelarEdicao();
+      mensagem('');
+    });
+
+    document.getElementById('btnSalvarZona').addEventListener('click', async function () {
+      var rotulo = document.getElementById('fRotulo').value.trim();
+      if (!rotulo) { mensagem('Informe o rótulo da zona.'); return; }
+      if (pontosDesenho.length) { mensagem('Conclua (Enter) ou limpe o desenho atual antes de salvar.'); return; }
+      var dados = {
+        rotulo: rotulo,
+        valor: document.getElementById('fValor').value.trim(),
+        ruas: [...new Set(document.getElementById('fRuas').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean))],
+        cor: document.getElementById('fCor').value,
+        legenda: document.getElementById('fLegenda').checked,
+        rotuloMapa: document.getElementById('fRotuloMapa').checked,
+        geometria: JSON.parse(JSON.stringify(areasDesenho))
+      };
+      var vgSalvar = window.ValidacaoGeometria.validarGeometria(dados.geometria);
+      if (!vgSalvar.ok) { mensagem('Geometria inválida: ' + vgSalvar.erro); return; }
+      dados.geometria = vgSalvar.geometria;
+      areasDesenho = vgSalvar.geometria;
+      var idEdit = editandoId;
+      try {
+        if (backend) {
+          var url = idEdit ? '/api/zonas/' + encodeURIComponent(idEdit) : '/api/zonas';
+          var r = await fetch(url, {
+            method: idEdit ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+          });
+          if (!r.ok) throw new Error('falha no servidor (' + r.status + ')');
+          var salvo = normalizarZona(await r.json());
+          if (idEdit) zonas = zonas.map(function (z) { return z.id === idEdit ? salvo : z; });
+          else zonas.push(salvo);
+        } else { throw new Error('modo local'); }
+      } catch (err) {
+        backend = false; atualizarStatus();
+        if (idEdit) {
+          dados.id = idEdit;
+          zonas = zonas.map(function (z) { return z.id === idEdit ? normalizarZona(dados) : z; });
+        } else {
+          dados.id = novoId();
+          zonas.push(normalizarZona(dados));
+        }
+      }
+      salvarCacheLocal();
+      cancelarEdicao();
+      renderLista();
+      atualizarPreview();
+      mensagem(backend ? 'Zona salva no servidor.' : 'Zona salva neste navegador.');
+    });
+
+    // ---------- exportar / importar JSON (backup) ----------
+    function exportarZonas() {
+      var blob = new Blob([JSON.stringify(zonas, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'zonas-export.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      mensagem('Backup exportado (' + zonas.length + ' zona(s)).');
+    }
+
+    async function importarArquivo(file) {
+      if (!file) return;
+      var texto;
+      try { texto = await file.text(); } catch (e) { mensagem('Não foi possível ler o arquivo.'); return; }
+      var dados;
+      try { dados = JSON.parse(texto); } catch (e) { mensagem('Arquivo inválido: JSON inválido.'); return; }
+      var lista = Array.isArray(dados) ? dados : (dados && Array.isArray(dados.zonas) ? dados.zonas : null);
+      if (!lista) { mensagem('Arquivo inválido: esperado um array de zonas ou {zonas:[...]}.'); return; }
+      var normalizadas = [];
+      var vistos = {};
+      for (var i = 0; i < lista.length; i++) {
+        var nz = normalizarZona(lista[i] || {});
+        if (!nz.rotulo.trim()) { mensagem('Importação cancelada: zona ' + (i + 1) + ' sem rótulo.'); return; }
+        var vg = window.ValidacaoGeometria.validarGeometria(nz.geometria);
+        if (!vg.ok) { mensagem('Importação cancelada: zona ' + (i + 1) + ' — ' + vg.erro); return; }
+        if (vistos[nz.id]) { mensagem('Importação cancelada: zona ' + (i + 1) + ' com id duplicado.'); return; }
+        vistos[nz.id] = true;
+        nz.geometria = vg.geometria;
+        normalizadas.push(nz);
+      }
+      if (!confirm('Importar ' + normalizadas.length + ' zona(s) substituindo as atuais (' + zonas.length + ')?')) return;
+      try {
+        if (!backend) throw new Error('modo local');
+        var r = await fetch('/api/zonas/importar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ zonas: normalizadas })
+        });
+        if (!r.ok) {
+          var ej = await r.json().catch(function () { return {}; });
+          throw new Error(ej.erro || ('HTTP ' + r.status));
+        }
+        zonas = (await r.json()).map(normalizarZona);
+      } catch (e) {
+        backend = false; atualizarStatus();
+        zonas = normalizadas;
+      }
+      salvarCacheLocal();
+      cancelarEdicao();
+      renderLista();
+      atualizarPreview();
+      mensagem('Importadas ' + zonas.length + ' zona(s).');
+    }
+
+    document.getElementById('btnExportar').addEventListener('click', exportarZonas);
+    document.getElementById('btnImportar').addEventListener('click', function () {
+      document.getElementById('fileImportar').click();
+    });
+    document.getElementById('fileImportar').addEventListener('change', async function (e) {
+      var f = e.target.files && e.target.files[0];
+      await importarArquivo(f);
+      e.target.value = '';
+    });
+
+    (async function () {
+      zonas = await carregarInicial();
+      renderLista();
+      atualizarPreview();
+    })();
+  </script>
+</body>
+</html>

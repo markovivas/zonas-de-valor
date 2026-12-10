@@ -1,0 +1,54 @@
+{
+  "fonte": "imagem.pdf",
+  "dpi": 300,
+  "rotation": 270,
+  "width": 14042,
+  "height": 9934,
+  "tileSize": 256,
+  "maxZoom": 6,
+  "yOrigin": "bottom",
+  "levels": {
+    "6": {
+      "width": 14042,
+      "height": 9934,
+      "tilesX": 55,
+      "tilesY": 39
+    },
+    "5": {
+      "width": 7021,
+      "height": 4967,
+      "tilesX": 28,
+      "tilesY": 20
+    },
+    "4": {
+      "width": 3510,
+      "height": 2484,
+      "tilesX": 14,
+      "tilesY": 10
+    },
+    "3": {
+      "width": 1755,
+      "height": 1242,
+      "tilesX": 7,
+      "tilesY": 5
+    },
+    "2": {
+      "width": 878,
+      "height": 621,
+      "tilesX": 4,
+      "tilesY": 3
+    },
+    "1": {
+      "width": 439,
+      "height": 310,
+      "tilesX": 2,
+      "tilesY": 2
+    },
+    "0": {
+      "width": 219,
+      "height": 155,
+      "tilesX": 1,
+      "tilesY": 1
+    }
+  }
+}
