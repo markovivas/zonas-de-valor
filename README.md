@@ -15,22 +15,96 @@ Mapa da planta genérica de valores com polígonos de zonas desenhados sobre a i
 node server.js
 ```
 
+Por padrão o servidor escuta em **todas as interfaces** (`HOST=0.0.0.0`), ficando acessível também **pela rede local** (celular, outro PC) além do próprio computador. Ao iniciar, o terminal mostra os endereços:
+
+```
+Sistema de Zonas v1.0.0 — usuario: SEFIN
+  Local:  http://localhost:3000/
+  Rede:   http://192.168.88.191:3000/  (Wi-Fi)
+  Admin:  /admin.html   Mapa: /index.html
+```
+
+Para restringir ao próprio computador, use `--local`:
+
+```bash
+node server.js --local     # equivale a HOST=127.0.0.1
+# ou: npm run start:local
+```
+
 Ao abrir a raiz (`http://localhost:3000/`), aparece a **tela de login** (`tela_login.html`). A pessoa pode:
 
 - clicar em **“Visualizar Mapa”** para ir direto ao mapa (`/index.html`), sem login;
 - preencher o formulário com usuário/senha (`SEFIN`/`admin`) para acessar o admin. Em caso de sucesso, é redirecionada para `/admin.html`; sem login, `/admin.html` redireciona de volta para a tela de login.
 
-O servidor só escuta em `127.0.0.1` por padrão; para outro host use `HOST` (ex.: `HOST=0.0.0.0 node server.js`). A porta padrão é 3000 (`PORT`). Autenticação básica (usuário/senha) é exigida para as escritas da API (`POST/PUT/DELETE /api/zonas*`): use `AUTH_USER`/`AUTH_PASS` (padrão `SEFIN`/`admin`). A validação do formulário da tela de login é feita em `POST /api/auth`.
+A porta padrão é 3000 (`PORT`). Autenticação básica (usuário/senha) é exigida para as escritas da API (`POST/PUT/DELETE /api/zonas*`): use `AUTH_USER`/`AUTH_PASS` (padrão `SEFIN`/`admin`). A validação do formulário da tela de login é feita em `POST /api/auth`.
 
 Variáveis de ambiente reconhecidas:
 
 | Variável | Default | Descrição |
 |---|---|---|
 | `PORT` | `3000` | Porta do servidor |
-| `HOST` | `127.0.0.1` | Interface de escuta |
+| `HOST` | `0.0.0.0` | Interface de escuta (use `127.0.0.1` ou `--local` para restringir ao próprio PC) |
 | `AUTH_USER` / `AUTH_PASS` | `SEFIN` / `admin` | Credenciais Basic para as escritas da API e do formulário da tela de login |
 | `DATA_FILE` | `data/zonas.json` | Caminho do arquivo de dados (permite apontar para outro arquivo em testes) |
 | `BACKUP_LIMIT` | `5` | Número de backups mantidos em `data/backups/` |
+
+### Acesso pela rede local (LAN)
+
+O servidor já inicia aberto para a rede. Para outro dispositivo acessar, além do endereço mostrado no terminal:
+
+1. **Firewall do Windows:** libere a porta 3000 (PowerShell **como administrador**).
+   - Rede *Privada* (recomendado para rede confiável):
+     ```powershell
+     New-NetFirewallRule -DisplayName "Zonas de Valor (3000)" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
+     ```
+   - Rede *Pública* (caso a rede esteja classificada assim, como Wi‑Fi corporativa):
+     ```powershell
+     New-NetFirewallRule -DisplayName "Zonas de Valor (3000)" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Public
+     ```
+     ⚠️ Isso expõe a porta a todos os dispositivos daquela rede.
+2. **Perfil de rede:** confira em *Configurações → Rede e Internet → Wi‑Fi → propriedades* ou com `Get-NetConnectionProfile`. Redes classificadas como *Públicas* bloqueiam mais conexões de entrada.
+3. **Teste no próprio PC:**
+   ```powershell
+   Test-NetConnection -ComputerName 192.168.88.191 -Port 3000
+   ```
+
+### Ubuntu Server (Linux)
+
+O servidor Node já escuta em `0.0.0.0`, então **não é preciso mudar nada no código**. A porta 3000 só precisa ser liberada se o firewall do Ubuntu estiver ativo:
+
+```bash
+# Verifica se o ufw está ativo
+sudo ufw status
+
+# Se estiver ativo, libera a porta 3000 para a rede local
+sudo ufw allow 3000/tcp
+
+# (mais restrito) somente para a sub-rede local
+sudo ufw allow from 192.168.88.0/24 to any port 3000 proto tcp
+```
+
+O `ufw` vem **desativado por padrão** no Ubuntu Server — se `Status: inactive`, o acesso já funciona sem liberar nada. Em VPS/cloud, além do `ufw`, verifique também o **firewall/security group do provedor**.
+
+Teste no próprio servidor e depois de outra máquina:
+
+```bash
+curl -I http://localhost:3000/
+curl -I http://IP-DO-SERVIDOR:3000/
+```
+
+Para manter o sistema rodando após fechar a sessão SSH, use `systemd`, `pm2` ou `nohup` — e troque a senha padrão (`AUTH_PASS`) antes de expor na rede.
+
+**Segurança:** o acesso é HTTP simples (sem HTTPS) e a senha vai apenas em Base64. Use somente em rede local confiável e **não exponha diretamente na internet** (para acesso externo, use VPN ou proxy com HTTPS). Troque a senha padrão ao usar em rede:
+
+```powershell
+# Windows (PowerShell)
+$env:AUTH_PASS='UmaSenhaForte'; node server.js
+
+# Ubuntu / Linux
+AUTH_PASS='UmaSenhaForte' node server.js
+```
+
+O login do admin é **global no servidor** (o flag fica ativo para todos os dispositivos após o primeiro login); gravar/editar continua exigindo a senha. O IP pode mudar via DHCP — para fixar, configure reserva de IP no roteador. Redes com *AP/client isolation* ou políticas de grupo (GPO) podem impedir o acesso mesmo com o firewall liberado.
 
 Sem o servidor (abrindo os `.html` direto do disco), tudo funciona em modo local, guardando os dados no `localStorage` do navegador.
 

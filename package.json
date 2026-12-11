@@ -5,6 +5,7 @@
   "description": "Mapa interativo de zonas (PGV) com admin e API REST",
   "scripts": {
     "start": "node server.js",
+    "start:local": "node server.js --local",
     "test": "node validacao.test.js && node server.test.js"
   },
   "engines": {

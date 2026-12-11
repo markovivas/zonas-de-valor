@@ -2,9 +2,11 @@
 // e a API REST de zonas, persistindo em data/zonas.json (sem dependencias).
 // Autenticacao: Basic (AUTH_USER/AUTH_PASS) nas escritas da API;
 // /admin.html liberado apos POST /api/auth (tela de login).
-// Uso: node server.js  ->  http://localhost:PORT (default: HOST=127.0.0.1)
+// Uso: node server.js  ->  http://localhost:PORT e tambem pela rede local (default: HOST=0.0.0.0)
+// Para restringir a esta maquina: node server.js --local  (ou HOST=127.0.0.1)
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const VG = require('./validacao.js');
@@ -12,7 +14,9 @@ const { version } = require('./package.json');
 
 // ---------- configuracao (variaveis de ambiente) ----------
 const PORT = process.env.PORT || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+// Acesso pela rede local por padrao; `--local` (ou HOST=127.0.0.1) restringe a esta maquina.
+const SOMENTE_LOCAL = process.argv.includes('--local') || process.argv.includes('-l');
+const HOST = process.env.HOST || (SOMENTE_LOCAL ? '127.0.0.1' : '0.0.0.0');
 const AUTH_USER = process.env.AUTH_USER || 'SEFIN';
 const AUTH_PASS = process.env.AUTH_PASS || 'admin';
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'zonas.json');
@@ -372,10 +376,45 @@ function criarServidor() {
   return http.createServer(tratar);
 }
 
+// IPv4 nao internos (para exibir os enderecos de acesso pela rede local).
+// Adaptadores virtuais (WSL, Docker, Hyper-V etc.) sao omitidos quando ha algum real.
+const ADAPTADOR_VIRTUAL = /(vEthernet|WSL|Docker|Hyper-V|VMware|VirtualBox|Loopback|TAP-)/i;
+function ipsDaRede() {
+  const todos = [];
+  const interfaces = os.networkInterfaces();
+  Object.keys(interfaces).forEach((nome) => {
+    (interfaces[nome] || []).forEach((info) => {
+      if (info && info.family === 'IPv4' && !info.internal) todos.push({ nome: nome, ip: info.address });
+    });
+  });
+  const reais = todos.filter((i) => !ADAPTADOR_VIRTUAL.test(i.nome));
+  return reais.length ? reais : todos;
+}
+
 if (require.main === module) {
   const servidor = criarServidor();
+  servidor.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') console.error('Porta ' + PORT + ' ja esta em uso. Encerre o outro servidor ou use PORT=outra porta.');
+    else console.error('Falha ao iniciar o servidor: ' + e.message);
+    process.exit(1);
+  });
   servidor.listen(PORT, HOST, () => {
-    console.log('Sistema de Zonas em http://localhost:' + PORT + ' (admin: /admin.html, usuario: ' + AUTH_USER + ')');
+    const abertoNaRede = HOST === '0.0.0.0' || HOST === '::';
+    console.log('Sistema de Zonas v' + version + ' - usuario: ' + AUTH_USER);
+    console.log('  Local:  http://localhost:' + PORT + '/');
+    if (abertoNaRede) {
+      const ips = ipsDaRede();
+      if (ips.length) {
+        ips.forEach((i) => console.log('  Rede:   http://' + i.ip + ':' + PORT + '/  (' + i.nome + ')'));
+      } else {
+        console.log('  Rede:   nenhum IPv4 de rede local encontrado (apenas esta maquina)');
+      }
+      console.log('  Admin:  /admin.html   Mapa: /index.html');
+      console.log('  Para restringir a esta maquina: node server.js --local');
+      if (AUTH_PASS === 'admin') console.log('  ATENCAO: senha padrao em uso. Defina AUTH_PASS antes de expor na rede.');
+    } else {
+      console.log('  Acesso restrito a esta maquina (HOST=' + HOST + ').');
+    }
   });
 }
 
